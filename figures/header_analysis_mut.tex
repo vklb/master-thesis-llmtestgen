@@ -1,0 +1,22 @@
+\begin{tikzpicture}
+\begin{axis}[
+    ybar,
+    width=\textwidth,
+    height=7cm,
+    bar width=14pt,
+    symbolic x coords={GPT-5, Claude 4 Sonnet, Qwen3-Coder, Gemini 2.5 Pro},
+    xtick=data,
+    ylabel={Mutation Score (\%)},
+    ymin=0, ymax=30,
+    legend style={at={(0.5,-0.18)}, anchor=north, legend columns=2},
+    title={Impact of Header Context on SAP HANA Mutation Score},
+    nodes near coords style={font=\scriptsize, rotate=90, anchor=west},
+    enlarge x limits=0.3
+]
+
+\addplot[fill=red!30] coordinates {(GPT-5,10.25) (Claude 4 Sonnet,6.39) (Qwen3-Coder,6.18) (Gemini 2.5 Pro,2.39)};
+\addplot[fill=red!80] coordinates {(GPT-5,25.14) (Claude 4 Sonnet,17.49) (Qwen3-Coder,9.20) (Gemini 2.5 Pro,10.60)};
+
+\legend{MS (Src), MS (Src+H)}
+\end{axis}
+\end{tikzpicture}

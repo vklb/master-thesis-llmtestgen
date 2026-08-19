@@ -1,0 +1,340 @@
+\chapter{Background}
+\label{chap:background}
+
+To provide the necessary context for this work, we present relevant literature and core concepts regarding LLMs and automated software testing in this chapter.
+In~\Cref{sec:background:software_testing}, we define key terms used in software testing and include subsections on code coverage metrics and mutation analysis as a measure of fault detection.
+Subsequently, in~\Cref{sec:background:llms_testgen} we provide a survey of recent LLM-based test generation works and highlight gaps in current research.
+We then describe the architecture and specific constraints of the systems under study, the proprietary SAP HANA database and the open-source LevelDB project in~\Cref{sec:background:systems}.
+Finally, in~\Cref{sec:background:contamination} we examine the critical issue of data contamination in LLM evaluation for code generation tasks and explain why SAP HANA serves as a unique environment for this investigation.
+
+\section{Large Language Models}
+\label{sec:background:llms}
+
+In this section, we provide the necessary background information on Large Language Models.
+We begin by introducing the architecture and operational principles of LLMs, exploring key prompt engineering techniques, and discussing inherent limitations such as hallucination.
+
+\subsection{Definition and Core Principles}
+
+Large Language Models (LLMs) are deep neural networks trained to predict the next token in a sequence given its preceding tokens.
+Most modern LLMs are based on the Transformer architecture, which relies on a self-attention mechanism to weigh the importance of different parts of the given input sequence and compute contextualized representations in parallel.
+This enables efficient training on large-scale datasets and effective use of contextual information~\parencite{DBLP:conf/nips/VaswaniSPUJGKP17}.
+
+\enquote{Large} in Large Language Models primarily refers to the order of magnitude of their learnable parameters, typically ranging from billions to trillions~\parencite{DBLP:journals/corr/abs-2303-18223}.
+This massive parameter space allows these models to be trained on large corpora of text and source code, enabling them to capture intricate statistical regularities.
+These patterns extend beyond simple word co-occurrences to include complex syntactic structures, long-range semantic dependencies, and idiomatic programming constructs~\parencite{DBLP:journals/corr/abs-2001-08361}.
+
+Empirical studies have shown that increasing model size, training data, and computational resources lead to predictable improvements in language modeling performance, a phenomenon commonly described by \emph{scaling laws}~\parencite{DBLP:journals/corr/abs-2001-08361}.
+
+\subsection{Prompt Engineering}
+
+\emph{Prompt engineering} is defined as the systematic process of designing natural language inputs to condition a pre-trained language model for specific downstream tasks, without the need for updating the model's parameters~\parencite{DBLP:journals/csur/LiuYFJHN23}.
+A well-constructed prompt typically comprises task instructions, domain-specific context, and optional examples.
+Prompting operates by aligning the downstream task with the model's pre-training objective (e.g., next-token prediction), effectively steering the generated probability distribution toward the desired output~\parencite{DBLP:conf/nips/BrownMRSKDNSSAA20, DBLP:journals/corr/abs-2406-06608}.
+
+Language models are sensitive to how a task is described; small changes in wording, example order, or formatting can produce significantly different outputs.
+The simplest technique is \emph{zero-shot prompting}, which provides only an instruction to the model.
+However, \textcite{DBLP:conf/nips/BrownMRSKDNSSAA20} demonstrate that adding a few examples often substantially improves performance.
+This is known as \emph{in-context learning}, where task descriptions and examples provided directly within the input prompt strongly influence the generated output without any modification of the model's parameters~\parencite{DBLP:conf/emnlp/Dong0DZMLXX0C0S24, DBLP:conf/nips/BrownMRSKDNSSAA20}.
+Such behaviors appear only when models reach sufficient scale and are referred to as \emph{emergent abilities}~\parencite{DBLP:journals/corr/abs-2206-07682}.
+Another example is \emph{chain-of-thought (CoT) reasoning}, the ability to decompose complex problems into intermediate steps~\parencite{DBLP:conf/nips/Wei0SBIXCLZ22}.
+While originally proposed as a few-shot technique, \textcite{DBLP:conf/nips/KojimaGRMI22} subsequently demonstrated that LLMs are also \emph{zero-shot reasoners}, capable of generating reasoning chains simply by appending the trigger phrase ``Let's think step by step'' (Zero-Shot CoT).
+In practice, these capabilities enable the adoption of general-purpose LLMs to new domains without expensive retraining.
+Beyond these, other commonly used techniques include instruction prompts, template-based prompts, and role-based prompts~\parencite{DBLP:journals/corr/abs-2406-06608, DBLP:journals/csur/LiuYFJHN23}.
+
+Prompt structure can also enable adversarial behavior (``jailbreaking''), where carefully crafted prompts evade model constraints.
+Empirical studies document both the vulnerability and possible defenses~\parencite{DBLP:journals/corr/abs-2305-13860}.
+
+In this work, we employ several prompting strategies, including zero-shot, few-shot, instruction-based, and role-based techniques.
+To ensure a fair evaluation of model performance, we standardize the prompt templates across all experimental runs, keeping the instructional wording and structural format invariant while only varying the specific input code.
+All prompt templates and representative examples are documented in~\Cref{app:prompts}.
+
+\subsection{Limitations and Risks}
+
+Despite their capabilities, LLMs have important limitations.
+Their outputs are inherently stochastic.
+Repeated generations from the same prompt can produce different results~\parencite{DBLP:conf/fat/BenderGMS21}.
+Furthermore, LLMs may generate statements that appear plausible but are factually incorrect or unsupported.
+This is commonly referred to as \emph{hallucination}~\parencite{DBLP:journals/tois/HuangYMZFWCPFQL25}.
+These issues arise from the probabilistic nature of the training objective and from biases and gaps in the training data.
+
+\section{Software Testing}
+\label{sec:background:software_testing}
+
+Software testing is a software engineering activity used to increase confidence that software behaves as intended and to detect faults before deployment~\parencite{DBLP:books/daglib/0012071,DBLP:books/daglib/0020331}.
+Testing provides empirical evidence about program behavior under given conditions, but it does not formally verify correctness.
+It reduces the risk of deviations from expected behavior.
+Economically, the investment in software testing is justified by the significant financial impact of software faults, which can lead to system failures and costly operational disruptions if left undetected~\parencite{DBLP:books/daglib/0012071, DBLP:books/daglib/0020331, DBLP:phd/dnb/Bach22}.
+
+Testing is commonly organized into hierarchical levels that differ in scope, degree of isolation, and execution cost~\parencite{DBLP:books/daglib/0012071, DBLP:books/daglib/0020331, DBLP:phd/dnb/Bach22}.
+Unit tests typically exercise individual units of code, such as a function or a class, in isolation~\parencite{SWEBOK2024}.
+Component or module tests consist of collections of units assembled into a file, package, or class, and therefore cover a larger scope.
+Integration tests check interactions between components.
+System tests evaluate the complete system in an environment that resembles production~\parencite{DBLP:phd/dnb/Bach22}.
+
+In this work, we use the terms \emph{unit test}, \emph{test suite}, \emph{component test}, and \emph{subcomponent test}.
+Prior work often employs the term \emph{test case} to denote an individual test~\parencite{SWEBOK2024,DBLP:phd/dnb/Bach22}.
+In this work, we use the term \emph{unit test} to refer to this atomic testing entity.
+Within the scope of this work, a \emph{test suite} denotes a collection of one or more unit tests, a \emph{component} or \emph{subcomponent} denotes a logical grouping of one or more test suites.
+This logical grouping of the tests is illustrated in~\Cref{fig:test_group}.
+
+\begin{figure}[tbh]
+\centering
+\input{figures/test_grouping}
+\caption{Logical grouping of tests in this work.
+Inspired by~\parencite{DBLP:journals/dbsk/BachASBLRHSSRGMHFRJMJSSSSHKKSL22}.}
+\label{fig:test_group}
+\end{figure}
+
+\subsection{Code Coverage}
+\label{sec:background:coverage}
+
+Code coverage measures which parts of a program are executed when a test suite runs~\parencite{DBLP:phd/dnb/Bach22}.
+The basic idea is to run the tests on the program, record the source regions that are executed, and calculate the fraction of covered elements over the total. Coverage reports the execution of the code, not the correctness of its behavior.
+
+Common coverage criteria include line coverage, branch coverage, and function coverage.
+Line coverage counts executed statements.
+Branch coverage checks whether each branch of a conditional statement has been taken.
+Function coverage measures whether every function in the codebase has been called at least once by the test suite~\parencite{DBLP:phd/dnb/Bach22, DBLP:conf/icse/HutchinsFGO94, DBLP:conf/tacas/GuptaJ06}.
+There are other types of coverage metrics, such as \emph{modified condition/decision coverage} (MC/DC) or path coverage, which are more complex~\parencite{DBLP:journals/iee/ChilenskiM94, DBLP:phd/dnb/Bach22}, but they are not used in this work.
+\Cref{lst:line} and~\Cref{lst:branch} provide examples for line and branch coverage in \cpp.
+
+Coverage is easy to compute and understand.
+It helps find untested code regions and is useful for tracking test progress over time.
+Code coverage is commonly monitored within automated continuous integration (CI) pipelines to provide immediate feedback on the scope of the test suite~\parencite{DBLP:journals/corr/abs-2409-05101}.
+Coverage also has clear limits.
+High coverage does not guarantee that tests detect faults.
+Tests can execute code without checking correct behavior.
+In particular, coverage can be inflated by trivial or assertion-less tests~\parencite{DBLP:conf/icst/ChenBHZZX17, DBLP:journals/tse/SchaferNET24}.
+
+\clearpage
+\begin{lstlisting}[language=C++, numbers=left, xleftmargin=2em, frame=single, basicstyle=\small\ttfamily,caption={Example illustrating line coverage in C++},captionpos=b,label={lst:line}]
+int compute(int x) {
+    int a = 10;            // Executed
+    int b = 20;            // Executed
+    if (x < 0)
+        return a;          // Executed if x < 0
+    int c = a + b;         // NOT executed if x < 0
+    return c;              // NOT executed if x < 0
+}
+
+int main() {
+    compute(-1);           // Only early return path executed
+}
+
+\end{lstlisting}
+
+\begin{lstlisting}[language=C++, numbers=left, xleftmargin=2em, frame=single, basicstyle=\small\ttfamily,caption={Example illustrating branch coverage in C++},captionpos=b,label={lst:branch}]
+int sign(int x) {
+    if (x > 0) {               // True branch
+        return 1;
+    } else {                   // False branch
+        return 0;
+    }
+}
+
+int main() {
+    sign(5);                   // Only true branch exercised
+}
+\end{lstlisting}
+
+\subsection{Mutation Testing}
+
+This subsection defines the core concepts of mutation testing, discusses its advantages over traditional code coverage, and outlines the challenges inherent in its practice.
+Finally, we introduce the mutation testing tool employed for mutation analysis in this study.
+
+\subsubsection{Definition and Terminology}
+
+To understand the mechanics of mutation testing, it is necessary to distinguish between standard testing concepts.
+An \emph{error} is a human mistake (e.g., a typo) that results in a \emph{fault} in the source code.
+If executed, this fault may manifest as a system \emph{failure}~\parencite{DBLP:books/daglib/0020331}.
+Mutation testing is a fault-based technique that evaluates test quality by systematically seeding artificial changes referred to as \emph{mutants} into the program code.
+It checks whether the test suite can detect those mutants~\parencite{DBLP:journals/computer/DeMilloLS78, DBLP:journals/tse/JiaH11}.
+Each mutant represents a small syntactic change, such as replacing \texttt{+} with \texttt{-} or modifying a relational operator.
+Such changes are generated using predefined \emph{mutation operators}, which specify how the original code is altered.
+
+\Cref{fig:mutation_example} illustrates the example of simple mutation analysis.
+A mutation operator changes the boundary condition ($> \to \ge$).
+A generic test case like \texttt{age=20} cannot distinguish the behavior, therefore the mutant survives.
+Only a boundary test case like \texttt{age=18} exposes the fault, killing the mutant.
+
+\begin{figure}[ht]
+\centering
+\begin{subfigure}[b]{0.45\textwidth}
+\begin{lstlisting}[language=C++, frame=single, basicstyle=\small\ttfamily, title={\textbf{Original Code}}]
+bool isValid(int age) {
+// Check if adult
+    if (age > 18) {
+        return true;
+    }
+    return false;
+}
+\end{lstlisting}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.45\textwidth}
+\begin{lstlisting}[language=C++, frame=single, basicstyle=\small\ttfamily, title={\textbf{Mutated Code}}]
+bool isValid(int age) {
+// Operator Mutated: > to >=
+    if (age >= 18) { 
+        return true;
+    }
+    return false;
+}
+\end{lstlisting}
+\end{subfigure}
+
+\vspace{0.5em}
+\textbf{Test Case Analysis:}
+\begin{itemize}
+    \item \texttt{test(20)}: Returns \texttt{true} for both.
+    \textcolor{red}{\textbf{Mutant Survives.}}
+    \item \texttt{test(18)}: Returns \texttt{false} (Original) vs \texttt{true} (Mutant).
+    \textcolor{green!60!black}{\textbf{Mutant Killed.}}
+\end{itemize}
+
+\caption{Illustration of mutation analysis.}
+\label{fig:mutation_example}
+\end{figure}
+
+Mutation operators define the rules by which mutants are generated.
+Common operator classes include arithmetic operator replacement (AOR), relational operator replacement (ROR), logical connector replacement (LCR), absolute-value insertion (ABS), unary operator insertion (UOI), statement deletion (SDL), and constant replacement (CRP)~\parencite{DBLP:journals/tosem/OffuttLRUZ96, DBLP:journals/ac/PapadakisK00TH19}.
+The chosen operator set affects both the cost of mutation testing and the types of faults that can be simulated.
+Prior work has shown that a small, well-chosen operator subset can retain much of mutation testing's effectiveness while reducing cost.
+Operator selection is an active area of practical research~\parencite{DBLP:journals/tosem/OffuttLRUZ96, DBLP:conf/sbes/DelamaroDLDO14, DBLP:conf/icse/KaufmanFAKAJ22, DBLP:journals/tse/PetrovicIFJ22}.
+We document the mutation operators used for this work in~\Cref{app:mutations}.
+
+Under the assumption that the test suite passes on the original program, a mutant is said to be \emph{killed} if its execution causes at least one test case to fail~\parencite{DBLP:journals/tse/JiaH11}.
+Conversely, if the test suite passes on the mutant, it is referred to as a \emph{survived mutant}.
+The \emph{mutation score} is defined as the ratio of killed mutants to the total number of non-equivalent mutants.
+A \emph{non-equivalent mutant} is a mutant whose behavior is semantically different from that of the original program code~\parencite{DBLP:journals/tse/JiaH11, DBLP:journals/tse/MadeyskiOTJ14}.
+
+\subsubsection{Advantages over Code Coverage}
+
+Code coverage reports which code was executed, but it does not indicate whether the executed behavior was checked by meaningful \emph{assertions}.
+Assertions are statements within the test that explicitly validate whether the actual output matches the expected result.
+A test suite may therefore achieve high coverage while still lacking the checks necessary to detect \emph{fault patterns}, such as logic errors or boundary condition failures, due to weak or missing assertions.
+Mutation testing complements coverage by measuring whether the existing tests actually detect injected faults, exposing weaknesses that coverage alone may miss~\parencite{DBLP:journals/tse/JiaH11, DBLP:journals/jss/FranklWH97, DBLP:journals/ac/PapadakisK00TH19}.
+
+Mutation testing can reveal missing assertions and weak \emph{oracles} that coverage cannot~\parencite{DBLP:conf/icst/ChenBHZZX17, DBLP:journals/ac/PapadakisK00TH19}.
+A \emph{test oracle} is a mechanism that determines whether a program execution produced a correct output based on the input of a test.
+Oracle specification is a well-known challenge in software testing research, also referred to as \emph{test oracle problem}~\parencite{DBLP:journals/tse/BarrHMSY15}.
+
+\subsubsection{Practical Challenges}
+
+Despite its benefits, mutation testing has practical limitations that prevent wide adoption.
+First, it is computationally expensive because many mutants must be generated, compiled, and executed, which increases testing time and resources~\parencite{DBLP:journals/tse/JiaH11, DBLP:journals/ac/PapadakisK00TH19, DBLP:journals/tse/PetrovicIFJ22}.
+Second, the equivalent-mutant problem requires manual or heuristic effort.
+Identifying such mutants is undecidable in general~\parencite{DBLP:conf/icst/Delgado-PerezC22, DBLP:journals/tse/MadeyskiOTJ14, DBLP:conf/issta/TianSWCK024}.
+Third, mutation tools must integrate with real build systems and handle language-specific and optimization-related issues.
+Engineering robust integration for large, compiled systems is nontrivial and adds to adoption cost~\parencite{DBLP:conf/icst/DenisovP18, DBLP:journals/ac/PapadakisK00TH19}.
+Empirical studies report mixed cost–benefit tradeoffs.
+Mutation testing is a strong indicator of test quality, but is generally more costly than simple coverage-based metrics, which limits its common use in many industrial contexts~\parencite{DBLP:journals/jss/FranklWH97, DBLP:journals/tse/JiaH11}.
+
+\subsubsection{The Mull Framework}
+
+For this work we use Mull~\parencite{DBLP:conf/icst/DenisovP18}\footnote{\url{https://github.com/mull-project/mull}}, an open-source mutation testing tool based on the LLVM framework\footnote{\url{https://github.com/llvm/llvm-project}}.
+Mull operates on LLVM intermediate representation (IR), which enables language independence for any language that compiles to LLVM IR, including C and \cpp~\parencite{DBLP:conf/icst/DenisovP18}.
+Mull modifies and recompiles only the affected IR fragments.
+Therefore, it reduces the overhead of recompiling entire programs.
+
+
+\section{LLMs for Test Generation}
+\label{sec:background:llms_testgen}
+
+Large language models trained on source code have demonstrated substantial capability to generate and reason about code~\parencite{DBLP:journals/corr/abs-2107-03374}.
+Early specialized models, such as Codex, marked a significant milestone in program synthesis by introducing methods to generate multiple candidate solutions and select the most viable ones.
+This increased the likelihood of producing correct code~\parencite{DBLP:journals/corr/abs-2107-03374,DBLP:journals/corr/abs-2203-07814}.
+Subsequent models with publicly available parameters, such as Code Llama and StarCoder, provided accessible, high-quality baselines that have accelerated research and replication~\parencite{DBLP:journals/corr/abs-2308-12950,DBLP:journals/tmlr/LiAZMKMMALCLZZW23}.
+
+Empirical studies consistently report that LLMs produce natural, human-like tests, but a substantial fraction of generated tests fail to compile or execute correctly without post-processing, additional context, or iterative repair~\parencite{DBLP:journals/pacmse/Yuan0DW00L24,DBLP:conf/ease/SiddiqSTURL24,DBLP:conf/kbse/YangYGW0ZCZLW024,DBLP:conf/icse/Du0WWL0FS0L24,DBLP:journals/infsof/DakhelNMKD24}.
+Works that measure mutation scores, execution pass rates and developer acceptance alongside coverage reports showed different conclusions than coverage-only studies, indicating that having only coverage is an insufficient metric for test usefulness in LLM-generated tests~\parencite{DBLP:journals/infsof/DakhelNMKD24,DBLP:conf/sigsoft/HarmanRHSMGFR25,DBLP:journals/tse/WangHCLWW24}.
+
+Some literature proposes methods to improve the effectiveness of generated tests.
+For example, iterative self-revision of model outputs improves compilability and assertion correctness~\parencite{DBLP:journals/pacmse/Yuan0DW00L24}.
+Enhancing prompts with context derived from static analysis, such as class hierarchies, function signatures, and header dependencies significantly improve the likelihood of successful compilation and reduce hallucinated references~\parencite{DBLP:conf/icse-seip/PanKKPS25,DBLP:journals/corr/abs-2501-16155}.
+Furthermore, integrating feedback loops that utilize compilation errors or mutation analysis results (i.e., prompting the model to specifically target surviving mutants) enhances the functional quality and fault-detection capability of the generated tests~\parencite{DBLP:journals/infsof/DakhelNMKD24,DBLP:conf/sigsoft/HarmanRHSMGFR25}.
+These strategies are complementary in practice and yield greater improvements when integrated.
+
+Prior work suggests that LLMs show strong performance on Python programming language but struggle to generalize effectively across other programming languages~\parencite{DBLP:journals/corr/abs-2504-02605}.
+Another study reports a significant performance gap in LLM-based automated program repair when addressing C/\cpp~faults, compared to their success on the Defects4J benchmark for Java~\parencite{DBLP:journals/corr/abs-2510-11059}.
+These findings may explain why substantially less empirical research exists for LLM-based test generation in low-level systems compared to high-level languages.
+Low-level, compiled languages such as C and \cpp~involve complex build systems and native dependencies, which make compilation and linking non-trivial. More information such as project dependency graphs and build metadata needs to be incorporated into generation pipelines.
+In addition, undefined behavior and manual memory management increase the risk of spurious crashes or flaky tests~\parencite{DBLP:conf/esem/BerndtBB24,DBLP:conf/icse/BerndtBB24}.
+These characteristics imply that language-aware heuristics and deeper program analysis are often required to obtain usable tests for such systems~\parencite{DBLP:journals/corr/abs-2501-16155,DBLP:journals/corr/abs-2510-11059,DBLP:journals/corr/abs-2504-02605,DBLP:journals/corr/abs-2509-12395}.
+
+Industry case studies confirm that LLMs can add practical value when paired with verification, strict filtering, governance, and human review~\parencite{DBLP:conf/sigsoft/AlshahwanCFGHHM24,DBLP:journals/infsof/DakhelNMKD24}.
+But they also show that post-generation validation is essential to catch hallucinated or unsafe edits.
+Also, in large industrial systems, building and integration constraints as well as domain-specific practices strongly affect deployment feasibility~\parencite{DBLP:conf/acl/DongJLJGYL24,DBLP:journals/corr/abs-2504-02605,DBLP:conf/sigsoft/HarmanRHSMGFR25,DBLP:journals/corr/abs-2509-12395}.
+
+\section{Systems Under Study}
+\label{sec:background:systems}
+
+\subsection{SAP HANA}
+\label{sec:background:sap_hana}
+
+SAP HANA is a commercial, in-memory database management system (DBMS) developed and maintained by SAP.
+It is a large, performance-oriented database management system, implemented primarily in C and \cpp, and deployed in a variety of industrial settings where correctness and performance are essential~\parencite{DBLP:phd/dnb/Bach22}.
+
+SAP HANA is a multi-component system whose components are interconnected, forming a complex dependency structure that includes internal application programming interface (API) calls, shared libraries, and link-time dependencies.
+The codebase consists of approximately 40 million lines of code, with several decades of development history~\parencite{DBLP:journals/dbsk/BachASBLRHSSRGMHFRJMJSSSSHKKSL22}.
+The testing process of SAP HANA involves multiple stages.
+For example, pre-submit checks, post-submit testing, and longer-running continuous testing that together aim to balance fast developer feedback with thorough regression detection~\parencite{DBLP:journals/dbsk/BachASBLRHSSRGMHFRJMJSSSSHKKSL22,DBLP:phd/dnb/Bach22}.
+The testing stages of SAP HANA are illustrated in~\Cref{fig:sap-hana-testing}.
+The test code of SAP HANA is organized in test suites, each containing between 1 and 20,000 test cases.
+The total number of tests executed from pre-submit testing to the final release is estimated to be over 900,000.
+Executing all of them sequentially would require up to 4 weeks~\parencite{DBLP:journals/dbsk/BachASBLRHSSRGMHFRJMJSSSSHKKSL22}.
+More information on the project can be found in~\Cref{app:projects}.
+
+\begin{figure}[tbh]
+ \centering
+ \includegraphics[width=1\textwidth]{figures/sap-hana-testing-stages.pdf}
+ \caption{The testing stages of SAP HANA~\parencite{DBLP:phd/dnb/Bach22}.}
+ \label{fig:sap-hana-testing}
+\end{figure}
+
+\subsubsection{Confidentiality}
+
+Due to confidentiality agreements protecting the proprietary SAP HANA source code, absolute baseline values such as code coverage and mutation score cannot be disclosed.
+Results relative to this baseline are therefore reported qualitatively.
+All other experimental results are presented in absolute terms unless otherwise stated.
+
+\subsection{LevelDB}
+\label{sec:background:leveldb}
+
+To compare the performance of LLMs on an accessible, open-source system before applying them to the proprietary environment, this study employs LevelDB\footnote{\url{https://github.com/google/leveldb}}, a key-value storage library developed by Google.
+LevelDB is implemented in \cpp~and provides an ordered mapping from string keys to string values.
+
+LevelDB was selected as the baseline system for three primary reasons:
+\begin{enumerate}
+    \item \textbf{Technological Alignment:} It shares the same core technology stack as SAP HANA.
+    It is written in \cpp~and uses the GoogleTest framework\footnote{\url{https://github.com/google/googletest}}.
+    This allows for a direct comparison.
+    \item \textbf{Open Source:} As an open-source project, it allows for reproducible experiments and transparent analysis of the LLM's training data exposure.
+    \item \textbf{Manageable Complexity:} Its moderate size enables rapid iteration of the generation pipeline and facilitates manual verification of generated tests during the development phase.
+\end{enumerate}
+
+We analyze a version of the LevelDB repository comprising 133 total code files, including 76 \cpp~source files (\texttt{.cc}), 27 of which are test files.
+Based on \texttt{cloc}\footnote{\url{https://github.com/AlDanial/cloc}} analysis, the codebase contains approximately 21,207 lines of code (LOC).
+The project has 27 test suites with a total of 211 individual test cases.
+Detailed information regarding the specific project versions used in this study can be found in~\Cref{app:projects}.
+
+\section{Evaluation on Closed-Source Systems}
+\label{sec:background:contamination}
+
+A challenge in evaluating Large Language Models on code generation tasks is the risk of \emph{data contamination}~\parencite{DBLP:conf/acl/RiddellNC24}.
+Modern LLMs are pre-trained on internet-scale repositories of open-source code (e.g., GitHub).
+Therefore, evaluations conducted on public projects often fail to distinguish between the model's ability to reason about new problems and its ability to recall memorized solutions~\parencite{DBLP:conf/acl/DongJLJGYL24}.
+
+SAP HANA presents a unique evaluation environment in this context.
+As a proprietary, closed-source system, its codebase is not present in the public pre-training corpora of models.
+This exclusion guarantees that the models have effectively zero prior exposure to the specific internal APIs, macro definitions, and architectural patterns of the system.
+
+This study evaluates the \emph{zero-shot} and \emph{few-shot} generalization capabilities of LLMs on unseen data.
+This imposes two distinct implications for our methodologies:
+
+\begin{enumerate}
+    \item \textbf{Validity of Evaluation:} High performance on this task cannot be attributed to memorization.
+    Successful test generation demonstrates the model's generalization on unseen tasks and its capability to perform in-context learning.
+    \item \textbf{Contextual Necessity:} The absence of implicit knowledge requires explicit context management.
+    Therefore, all necessary domain knowledge, such as dependency structures, test fixtures, and namespaces, must be injected dynamically via prompt engineering or retrieval mechanisms.
+\end{enumerate}

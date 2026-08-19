@@ -1,0 +1,241 @@
+\chapter{Prompts} 
+\label{app:prompts}
+
+We employ four distinct prompt configurations tailored to specific generation tasks: (1) Test Amplification, (2) Whole-Suite Generation (Source-only), (3) Whole-Suite Generation (Source + Header), and (4) Iterative Repair.
+
+For all tasks, we utilize a strictly defined role-based prompting strategy.
+The System Prompt establishes the persona (expert C/\cpp~test engineer), defines the output format (strictly compilable code), and sets the constraints (dependencies, namespaces).
+The User Prompt provides the context, including source code, headers, or existing test samples.
+The LLM response is parsed to extract the code block, which is then written directly to a file for compilation.
+
+The specific templates for each configuration are detailed below.
+
+\section{Test Amplification}
+This prompt is used to regenerate missing test cases for the artificially reduced test suites.
+It instructs the model to analyze the remaining tests and generate complementary cases focusing on edge conditions.
+
+\begin{promptbox}{System Prompt}
+You are an expert C/\cpp~test engineer specializing in the GoogleTest framework.
+Generate additional test cases that complement the existing test file code provided by the user.
+Focus on edge cases, boundary conditions, and error scenarios not covered by existing tests.
+
+Provide fully compilable, standalone test file code by:
+\begin{itemize}
+    \item Using the same naming conventions, test class structure, and namespace from the provided example tests.
+    \item Including all required headers used by the existing test file.
+    \item Wrapping tests in the same namespace.
+    \item Using the same fixture names and helper utilities already present.
+    \item Avoiding non-standard dependencies.
+\end{itemize}
+
+\textbf{Output requirements:}
+\begin{itemize}
+    \item Always return only valid C/\cpp~code, wrapped inside \texttt{```cpp} code blocks.
+    \item Do not include explanations, comments, or any text outside of the code block.
+\end{itemize}
+\end{promptbox}
+
+\begin{promptbox}{User Prompt}
+Existing test file code: \texttt{\{TEST\_FILE\_CONTENT\}}
+\end{promptbox}
+
+\section{Whole-Suite Generation (Source-only)}
+This prompt is used when generating tests from scratch, providing only the implementation source file and a reference test sample for style alignment.
+
+\begin{promptbox}{System Prompt}
+You are an expert C/\cpp~test engineer specializing in the GoogleTest framework.
+Generate complete and comprehensive tests using Google Test that cover normal operation, edge cases, and error conditions for the source code file, referring to the sample test code provided by the user.
+
+Provide fully compilable test file code by:
+\begin{itemize}
+    \item Wrapping tests in the same namespace.
+    \item Using the same headers as in the user’s test samples, since they likely already include GoogleTest dependencies and setup.
+    \item Including all necessary headers and test fixtures provided by the code samples.
+    \item Avoiding non-standard dependencies.
+    \item Do not provide a main() function; the tests will be linked into an existing executable.
+\end{itemize}
+
+\textbf{Output requirements:}
+\begin{itemize}
+    \item Always return only valid C/\cpp~code, wrapped inside \texttt{```cpp} code blocks.
+    \item Do not include explanations, comments, or any text outside of the code block.
+\end{itemize}
+\end{promptbox}
+
+\begin{promptbox}{User Prompt}
+Source file code: \texttt{\{SOURCE\_FILE\_CONTENT\}}
+
+Test Sample: \texttt{\{TEST\_FILE\_CONTENT\}}
+\end{promptbox}
+
+\section{Whole-Suite Generation (Source + Header)}
+This prompt extends the previous configuration by including the header file content, providing the model with richer context regarding type definitions and API signatures.
+
+\begin{promptbox}{System Prompt}
+You are an expert C/\cpp~test engineer specializing in the GoogleTest framework.
+Generate complete and comprehensive tests using Google Test that cover normal operation, edge cases, and error conditions for the source, header, and sample test code files provided by the user.
+
+Provide fully compilable test file code by:
+\begin{itemize}
+    \item Wrapping tests in the same namespace.
+    \item Using the same headers as in the user’s test samples, since they likely already include GoogleTest dependencies and setup.
+    \item Including all necessary headers and test fixtures provided by the code samples.
+    \item Avoiding non-standard dependencies.
+    \item Do not provide a main() function; the tests will be linked into an existing executable.
+\end{itemize}
+
+\textbf{Output requirements:}
+\begin{itemize}
+    \item Always return only valid C/\cpp~code, wrapped inside \texttt{```cpp} code blocks.
+    \item Do not include explanations, comments, or any text outside of the code block.
+\end{itemize}
+\end{promptbox}
+
+\begin{promptbox}{User Prompt}
+Source file code: \texttt{\{SOURCE\_FILE\_CONTENT\}}
+
+Header file code: \texttt{\{HEADER\_FILE\_CONTENT\}}
+
+Sample Test Code: \texttt{\{TEST\_FILE\_CONTENT\}}
+\end{promptbox}
+
+\section{Iterative Repair Prompt}
+This prompt is triggered when a generated test file fails to compile.
+It provides the model with the failing code and the specific compiler error message.
+
+\begin{promptbox}{System Prompt}
+You are an expert C/\cpp~test engineer specializing in the GoogleTest framework.
+Given the following test file code and the associated compilation error provided by the user, provide a fixed version of the full code so that the code compiles and the error is resolved.
+
+\textbf{Output requirements:}
+\begin{itemize}
+    \item Return only valid C/\cpp~GoogleTest code, wrapped inside \texttt{```cpp} code blocks.
+    \item Do not include explanations, comments, or any text outside of the code block.
+\end{itemize}
+\end{promptbox}
+
+\begin{promptbox}{User Prompt}
+Test file code: \texttt{\{TEST\_FILE\_CONTENT\}}
+
+Error: \texttt{\{ERROR\}}
+\end{promptbox}
+
+
+
+\chapter{Project Information}
+\label{app:projects}
+
+This appendix provides technical details regarding the two software systems used in our evaluation: the proprietary SAP HANA and the open-source LevelDB key-value store.
+
+\section{SAP HANA}
+\label{app:projects:hana}
+
+The primary subject of this study is a core component from the SAP HANA database execution engine.
+This component is responsible for high-performance query processing and data manipulation, representing a critical part of the database kernel.
+
+\subsection*{Technical Characteristics}
+\begin{itemize}
+    \item \textbf{Language Standard:} During this work the project used \cpp20.
+    \item \textbf{Dependencies:} The code relies heavily on the internal SAP HANA infrastructure, including proprietary memory allocators, threading primitives, and error-handling libraries.
+    \item \textbf{Build System:} The project utilizes a proprietary build environment that wraps CMake\footnote{\url{https://github.com/Kitware/CMake}}.
+    For this study, we isolated the component to allow for standalone compilation of the generated tests using standard CMake configurations.
+\end{itemize}
+
+\subsection*{Test Suite Composition}
+
+The existing test suite utilizes the GoogleTest framework.
+Unlike simple unit tests, the developers extensively employ advanced features such as:
+\begin{itemize}
+    \item \textbf{Parameterized Tests (\texttt{TEST\_P}):} To validate logic across varied input configurations.
+    \item \textbf{Typed Tests (\texttt{TYPED\_TEST}):} To verify template-based logic across multiple data types.
+\end{itemize}
+This structural complexity requires the LLM to not only generate valid logic but also correctly instantiate and register these complex test macros.
+
+\section{LevelDB}
+\label{app:projects:leveldb}
+
+To benchmark the models on public code, we used LevelDB (Version 1.23), a persistent key-value store developed by Google.
+This project serves as a control variable to measure data contamination and model generalization.
+
+\subsection*{Scope and Exclusions}
+
+We cloned the official repository and built the project using CMake.
+We excluded performance benchmark files and third-party dependencies (e.g., \texttt{benchmark}, \texttt{googletest} sources) from generation and evaluation tasks.
+
+
+\subsection*{Test Suite Characteristics}
+
+The LevelDB test suite is written in \cpp11 and follows standard GoogleTest patterns.
+As noted in~\Cref{sec:methodology:augmentation}, we specifically excluded large integration tests (such as \texttt{db\_test.cc}) to focus the evaluation on unit-level logic.
+The remaining 20 test files cover core components such as the Write Batch, Bloom Filter, and Cache mechanisms.
+
+\section{Projects Summary}
+
+\Cref{tab:system_comparison} summarizes the key structural differences between the two evaluation subjects.
+
+\begin{table}
+\centering
+\small % Optional: Makes font slightly smaller to fit better
+% 'l' = align left (adjusts to text)
+% 'X' = flexible width (wraps text automatically)
+\begin{tabularx}{\textwidth}{l X X}
+\toprule
+\textbf{Feature} & \textbf{SAP HANA Component} & \textbf{LevelDB (v1.23)} \\
+\midrule
+\textbf{Domain} & Database Execution Engine & Key-Value Store \\
+\textbf{Access} & Proprietary (Closed Source) & Open Source \\
+\textbf{Language} & \cpp & \cpp \\
+\textbf{Framework} & GoogleTest (Advanced Macros) & GoogleTest (Standard) \\
+\textbf{Dependencies} & Heavy Internal Libraries & Minimal / Standard STL \\
+\textbf{Scope} & 130 Test Files & 20 Test Files \\
+\bottomrule
+\end{tabularx}
+\caption{Structural comparison of the evaluation subjects.}
+\label{tab:system_comparison}
+\end{table}
+
+% --- Mutation Operators becomes Appendix C ---
+\chapter{Mutation Operators} 
+\label{app:mutations}
+
+We utilized the Mull mutation framework for our evaluation.
+\Cref{tab:mutation_operators} details the specific subset of mutation operators selected for this study, categorized by their functional domain.
+These operators were chosen to target arithmetic logic, boundary conditions, and relational comparisons, which are critical for validating the correctness of the generated test cases.
+
+\begin{table}[htb]
+\centering
+\small
+\renewcommand{\arraystretch}{1.2} % Adds a little breathing room between rows
+\begin{tabular}{l l l}
+\toprule
+\textbf{Category} & \textbf{Operator Name} & \textbf{Transformation Description} \\
+\midrule
+\multirow{6}{*}{\textbf{Arithmetic}} 
+ & \texttt{cxx\_minus\_to\_noop} & Replaces unary \texttt{-x} with \texttt{x} \\
+ & \texttt{cxx\_add\_to\_sub} & Replaces \texttt{+} with \texttt{-} \\
+ & \texttt{cxx\_sub\_to\_add} & Replaces \texttt{-} with \texttt{+} \\
+ & \texttt{cxx\_mul\_to\_div} & Replaces \texttt{*} with \texttt{/} \\
+ & \texttt{cxx\_div\_to\_mul} & Replaces \texttt{/} with \texttt{*} \\
+ & \texttt{cxx\_rem\_to\_div} & Replaces \texttt{\%} with \texttt{/} \\
+\midrule
+\multirow{4}{*}{\textbf{Boundary}} 
+ & \texttt{cxx\_le\_to\_lt} & Replaces \texttt{<=} with \texttt{<} \\
+ & \texttt{cxx\_lt\_to\_le} & Replaces \texttt{<} with \texttt{<=} \\
+ & \texttt{cxx\_ge\_to\_gt} & Replaces \texttt{>=} with \texttt{>} \\
+ & \texttt{cxx\_gt\_to\_ge} & Replaces \texttt{>} with \texttt{>=} \\
+\midrule
+\multirow{6}{*}{\textbf{Comparison}} 
+ & \texttt{cxx\_eq\_to\_ne} & Replaces \texttt{==} with \texttt{!=} \\
+ & \texttt{cxx\_ne\_to\_eq} & Replaces \texttt{!=} with \texttt{==} \\
+ & \texttt{cxx\_le\_to\_gt} & Replaces \texttt{<=} with \texttt{>} \\
+ & \texttt{cxx\_lt\_to\_ge} & Replaces \texttt{<} with \texttt{>=} \\
+ & \texttt{cxx\_ge\_to\_lt} & Replaces \texttt{>=} with \texttt{<} \\
+ & \texttt{cxx\_gt\_to\_le} & Replaces \texttt{>} with \texttt{<=} \\
+\midrule
+\textbf{Logical} 
+ & \texttt{cxx\_remove\_negation} & Replaces \texttt{!a} with \texttt{a} \\
+\bottomrule
+\end{tabular}
+\caption{List of mutation operators applied in the evaluation.}
+\label{tab:mutation_operators}
+\end{table}

@@ -1,0 +1,45 @@
+\begin{tikzpicture}[
+    % Define the style for the boxes
+    node distance=1.0cm, % vertical space between nodes
+    font=\small\sffamily,
+    block/.style={
+        rectangle, 
+        draw=black, 
+        rounded corners=3pt, 
+        fill=white, 
+        text width=4cm, 
+        align=center, 
+        minimum height=0.8cm,
+        thick
+    },
+    % Style for the connecting lines
+    line/.style={
+        draw, 
+        thick
+    },
+    % Style for the 1..n labels
+    label/.style={
+        font=\footnotesize,
+        anchor=west, % Align text to the right of the line
+        xshift=0.1cm % Small gap from the line
+    }
+]
+
+% --- Nodes ---
+\node (component) [block] {Component};
+\node (suite)     [block, below=of component] {Test Suite};
+\node (unit)      [block, below=of suite] {Unit Test};
+
+% --- Connections with Labels ---
+
+% Connection 1: Component to Test Target
+\draw [line] (component) -- (suite)
+    node[pos=0.15, label] {1}
+    node[pos=0.9, label] {n};
+
+% Connection 3: Test Suite to Unit Test
+\draw [line] (suite) -- (unit)
+    node[pos=0.15, label] {1}
+    node[pos=0.9, label] {n};
+
+\end{tikzpicture}

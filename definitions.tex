@@ -1,0 +1,127 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Globale Definitionen
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%=== pdf Metadaten ============================================================
+\hypersetup{
+	pdfauthor={Vekilmuhammet Bekmyradov},
+	pdftitle={Evaluating the Effectiveness of LLM-Generated Unit Tests in the Context of Industrial DBMS},
+	pdfsubject={Master's Thesis},
+	pdfkeywords={%
+		large language models,
+		unit test generation,
+		mutation testing,
+		SAP HANA,
+		C++,
+	},
+	bookmarksnumbered=true,
+	pdfstartview=FitH,
+    colorlinks=true,
+    linkcolor=blue,
+    citecolor=blue, 
+    urlcolor=blue,
+}
+\definecolor{charcoal}{rgb}{0.21, 0.27, 0.31}
+% Make entire author–year citation clickable (not just the year)
+\DeclareCiteCommand{\parencite}[\mkbibparens]
+  {\usebibmacro{prenote}}
+  {\usebibmacro{citeindex}\bibhyperref{\printnames{labelname}\setunit{\nameyeardelim}\printfield{labelyear}}}
+  {\multicitedelim}
+  {\usebibmacro{postnote}}
+
+\DeclareCiteCommand{\textcite}
+  {\usebibmacro{prenote}}
+  {\usebibmacro{citeindex}\bibhyperref{\printnames{labelname}\space\mkbibparens{\printfield{labelyear}}}}
+  {\multicitedelim}
+  {\usebibmacro{postnote}}
+
+%=== Name für Inhaltsverzeichis ===============================================
+\renewcaptionname{USenglish}{\contentsname}{Content}
+
+%=== Kopf-/Fusszeile definieren ===============================================
+\clearpairofpagestyles
+\ohead[]{\headmark}
+\ofoot[\pagemark]{\pagemark}
+
+%=== Farben definieren ========================================================
+\definecolor{THRed}{RGB}{207,24,32}
+\definecolor{THOrange}{RGB}{236,101,37}
+\definecolor{THPurple}{RGB}{175,54,140}
+
+%=== Einstellungen für cref ===================================================
+%\newcommand{\crefpairconjunction}{ und~}
+%\newcommand{\crefrangeconjunction}{ bis~}
+
+
+%=== Einstellungen für plots ==================================================
+\pgfplotsset{
+	compat=newest,
+	/pgf/number format/.cd,
+	dec sep={\text{,}},
+	1000 sep={\,},
+}
+
+%=== Einstellungen für listings ===============================================
+\lstdefinestyle{myLaTeX}{
+	basicstyle=\footnotesize\ttfamily,
+	language=TeX,
+	keywordstyle=\color{blue},
+	frame=single,
+	backgroundcolor=\color{gray!10},
+	tabsize=2,
+	morekeywords={
+		lstdefinestyle,
+		footnotesize,
+		ttfamily,
+		color,
+	},
+}
+
+\lstdefinestyle{myBasic}{
+	basicstyle=\footnotesize\ttfamily,
+	frame=single,
+	escapechar={|_},
+	backgroundcolor=\color{white},
+	keywordstyle=\color{black},
+}
+
+\lstset{style=myLaTeX}
+
+%\lstset{language=Python, basicstyle=\small, frame=single, numbers=left, xleftmargin=2em, framexleftmargin=1.5em}
+%\renewcommand{\lstlistingname}{Algorithmus}
+
+
+%=== paar convenience Sachen definieren =======================================
+\DeclareMathOperator{\sgn}{sgn}
+\newcommand{\vecW}{\ensuremath{\mathbf{w}}}%
+\newcommand{\ci}{\ensuremath{\mathrm{i}}}%
+%
+\newcommand{\tb}{\textbackslash}
+%
+\newcommand{\comm}[1]{\enquote{\texttt{\tb #1}}}
+%
+\newcommand{\param}[1]{%
+	$\langle$\textrm{\textit{#1}}$\rangle$%
+}
+\newcommand{\cpp}{C\kern-0.2ex\raisebox{0.4ex}{\scalebox{0.8}{+\kern-0.4ex+}}}
+
+\definecolor{promptbgcolor}{RGB}{245,245,245}
+\definecolor{promptframecolor}{RGB}{180,180,180}
+
+\newtcolorbox{promptbox}[2][]{%
+  colback=promptbgcolor,
+  colframe=promptframecolor,
+  fonttitle=\bfseries,
+  coltitle=black,
+  title={#2},
+  enhanced,
+  attach boxed title to top left={yshift=-2mm, xshift=2mm},
+  boxed title style={colback=white, colframe=promptframecolor},
+  #1
+}
+%=== Arial als Hauptschriftart ================================================
+%\setsansfont{Arial}
+%\renewcommand{\familydefault}{\sfdefault}
+
+%=== keine größeren Leerzeichen nach Punkt (bei englischer Spracheinstellung) ==
+\frenchspacing

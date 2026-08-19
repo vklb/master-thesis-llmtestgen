@@ -1,0 +1,75 @@
+\chapter{Discussion}
+\label{chap:discussion}
+
+In the following, we discuss the factors contributing to the performance differences between open-source and proprietary environments and the implications of these findings, complemented by threats to the validity of this work.
+
+The difference in performance between the open-source LevelDB and the proprietary SAP HANA environments serves as the central finding of this study.
+While Large Language Models demonstrated remarkable capabilities on LevelDB, achieving perfect mutation scores and surpassing baseline code coverage results, their performance collapsed when applied to the unseen, complex architecture of SAP HANA.
+The rest of this section analyzes the factors contributing to this gap, the methodological nuances that influenced our results, and the limitations in our experimental design.
+
+
+\section{Implication of Results}
+
+The ability of models like GPT-5 and even the smaller specialized Qwen3-Coder to generate tests with 100\% mutation scores for LevelDB suggests that the results were affected by data contamination.
+As discussed in~\Cref{sec:gen_method:reduction_leveldb}, the original LevelDB repository contains comprehensive test suites (e.g., \texttt{DBTest}) that are capable of killing nearly all mutants.
+The models generated similar test patterns from their training data rather than synthesizing novel unit tests by recalling the solution.
+Without this prior knowledge for the SAP HANA environment, performance dropped significantly.
+This raises a question regarding the validity of current benchmarks: evaluations performed on popular open-source repositories likely overestimate the reasoning capabilities of LLMs for software engineering tasks~\parencite{DBLP:conf/acl/RiddellNC24}.
+
+For SAP HANA, providing headers consistently outperformed the source-only configuration.
+We do not observe this pattern in the LevelDB case.
+We therefore suspect that the LLMs' unawareness of the SAP HANA codebase makes project-specific information particularly valuable.
+The improved coverage also suggests that without headers, models struggle to identify valid execution paths, likely due to an inability to correctly instantiate objects or satisfy type constraints.
+
+The cumulative compilation success rates from the iterative repair loop show that almost all models in all scenarios struggle to compile within the first iteration.
+A possible explanation is their inability to resolve linker or type errors on the first attempt.
+However, after observing an error, the models are able to infer the necessary information, which leads to significant improvements in compilation rates in the second and third iterations.
+
+From the repeated experiments, two key patterns emerge: (1) Test amplification scenarios generally demonstrate higher stability (variance $<$3pp) than whole-suite generation scenarios, with Gemini 2.5 Pro as the primary exception in HANA, and (2) Code coverage and mutation score stability are comparable.
+The variance is generally within acceptable limits ($<$5pp for 90\% of configurations), indicating that LLM-based test generation produces consistent outcomes across independent runs.
+The primary sources of instability are model-specific (Gemini 2.5 Pro in HANA) or methodology-specific.
+
+\section{Threats to Validity}
+
+The behavior of Gemini 2.5 Pro in the test amplification scenarios highlights a subtle but critical flaw.
+In several cases, Gemini 2.5 Pro actively reduced the code coverage and mutation score of the reduced baseline suite.
+This regression occurred because the model generated new tests using the exact same function names as existing human-written tests (e.g., \texttt{TEST\_F(ClassName, TestName)}).
+Since the GoogleTest framework allows overwriting or shadowing of tests, the model's generated logic is often trivial or hollow, replacing the logic written by human developers.
+Future approaches must explicitly instruct the model to generate unique identifiers or strictly additive logic to prevent the degradation of the quality of existing tests.
+
+The validity of our metrics (coverage and mutation score) depends heavily on which files successfully compile.
+It is possible that certain test suites exercise critical parts of the codebase and files that include such test suites might fail to compile, even after $k=10$ iterations.
+If such files are excluded from the final metrics, our results might inadvertently skew towards the \enquote{easier} parts of the codebase.
+
+Furthermore, as detailed in~\Cref{sec:eval_methodology}, we discard any test case that failed during isolated execution.
+However, failed tests do not always correspond to semantically incorrect logic.
+It could also be a legitimate detection of a fault.
+By filtering out all failures to ensure a passing test suite, we prioritize the stability of the test suite over its potential fault-finding power.
+
+We conducted only two repetitions of each experimental configuration, insufficient for rigorous statistical analysis.
+While we observed generally consistent trends across repetitions, with variance typically under 5 percentage points, some configurations, particularly Gemini 2.5 Pro, exhibited higher instability.
+The computational cost of mutation testing at scale and the limited resources of this study prevented additional repetitions.
+This limited our ability to characterize the model's non-determinism with a sufficient amount of statistical power.
+
+\section{Future Work}
+
+Based on the limitations identified above, several directions for future research emerge.
+
+A first direction concerns context and model adaptation.
+One promising line of work involves investigating retrieval-augmented generation (RAG) solutions that dynamically fetch only the minimal and relevant contextual information, such as header fragments and infrastructure metadata, instead of supplying large static context blocks.
+This approach could mitigate context-window overload while preserving precision in generation~\parencite{DBLP:conf/iclr/0003XM24}.
+In parallel, exploring private, privacy-preserving fine-tuning on an organization's codebase may allow models to internalize project-specific conventions, APIs, and architectural patterns~\parencite{DBLP:journals/tse/HuangZBWL25, DBLP:conf/sigsoft/WangYG0PHDL25}.
+
+A second research direction focuses on strengthening repair mechanisms and feedback loops.
+The current compiler-only repair loop could be extended by incorporating execution traces and coverage signals.
+Prompts may explicitly penalize reductions in coverage or the generation of empty or trivial test bodies while rewarding increased assertion richness and behavioral diversity.
+Furthermore, mutation testing could be integrated directly into the repair loop by executing mutants, identifying surviving mutants, and prompting the model to strengthen tests specifically to eliminate them.
+Preliminary evidence suggests that such mutation-guided approaches are feasible and promising~\parencite{DBLP:conf/sigsoft/HarmanRHSMGFR25}.
+
+Finally, future evaluations could expand beyond compilation success rate, code coverage, and mutation score.
+Maintainability metrics, including readability, modularity, naming quality, and adherence to project conventions, could be systematically assessed~\parencite{DBLP:journals/ese/WinklerUR24}.
+Test flakiness and stability could be quantified through repeated executions under varying environments and inputs, with instability rates reported alongside traditional metrics.
+Moreover, user studies involving professional engineers would provide insight into perceived usefulness, required curation time, and the practical effort needed to integrate generated tests into real continuous integration workflows.
+
+In summary, this work underscores that deploying LLMs in complex industrial environments requires moving beyond simple zero-shot prompting toward sophisticated, context-aware engineering pipelines.
+While the raw reasoning power of modern models is evident, our findings on SAP HANA reveal that without deep integration of project-specific knowledge and rigorous semantic feedback mechanisms, even state-of-the-art models struggle to produce high-value, fault-detecting tests.

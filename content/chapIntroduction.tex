@@ -1,0 +1,73 @@
+\chapter{Introduction}
+\label{chap:introduction}
+
+Since the establishment of the theoretical foundations of computation by Alan Turing~\parencite{DBLP:journals/x/Turing37}, software engineering has undergone a series of transformative paradigm shifts aimed at increasing abstraction and automation.
+The first major leap from manual binary manipulation involved the adoption of assembly language, which replaced raw machine code with mnemonic abstractions~\parencite{SWEBOK2024}.
+This trajectory continued with the development of high-level languages, allowing developers to define logic closer to human reasoning rather than hardware constraints.
+Historically, each elevation in abstraction has lowered the barrier to entry to programming and accelerated development cycles~\parencite{SWEBOK2024}.
+Currently, the field is experiencing a new revolution driven by the emergence of Large Language Models (LLMs) based on the Transformer architecture~\parencite{DBLP:conf/nips/VaswaniSPUJGKP17}.
+These models have reduced the cost and time required for software construction, capable of generating syntactically correct and complex code snippets in seconds that previously required significant human effort~\parencite{DBLP:journals/corr/abs-2107-03374, DBLP:journals/corr/abs-2203-07814, DBLP:journals/tmlr/LiAZMKMMALCLZZW23}.
+However, this rapid generation capability introduces some challenges: LLM-generated code can exhibit logical errors, memorization of training data and security vulnerabilities~\parencite{DBLP:conf/icse/Al-KaswanID24, DBLP:conf/icse/Al-Kaswan24}.
+As a result, the role of software testing has become more critical than ever to verify that these automatically generated solutions align with functional requirements~\parencite{DBLP:journals/tse/WangHCLWW24, DBLP:journals/tse/SchaferNET24}.
+
+In the domain of large, business critical systems such as industrial database management systems (DBMS), undetected faults can cause data loss, downtime, or cascading failures with substantial cost to organizations and users~\parencite{DBLP:journals/dbsk/BachASBLRHSSRGMHFRJMJSSSSHKKSL22}.
+Therefore, testing consumes a significant portion of development resources~\parencite{DBLP:books/daglib/0012071}, necessitating automated solutions to scale effectively.
+
+% Automated test generation historically relied on algorithmic techniques such as Search-Based Software Testing (SBST)~\parencite{DBLP:journals/tse/FraserA13}, which utilizes evolutionary algorithms to maximize coverage, and structural criteria based on control-flow and data-flow analysis~\parencite{DBLP:conf/icse/HutchinsFGO94, DBLP:conf/tacas/GuptaJ06}.
+
+In this work, we investigate the test generation performance of LLMs in the context of large-scale industrial DBMSs.
+Based on both our observations and supporting literature, we identify the following key challenges:
+
+\begin{enumerate}
+    \item \textbf{Data Contamination and Validity:} The majority of existing research evaluates LLMs using open-source projects (e.g., HumanEval, Defects4J) that likely exist within the public training data of these models~\parencite{DBLP:journals/corr/abs-2107-03374}.
+    Recent studies indicate that models often memorize solutions rather than generalizing to new problems~\parencite{DBLP:conf/acl/DongJLJGYL24, DBLP:journals/corr/abs-2503-02296}.
+    This leads to inflated performance metrics on familiar code.
+    As a result, it remains unclear whether high performance on standard benchmarks translates to genuine reasoning capabilities on unseen industrial tasks~\parencite{DBLP:conf/icml/ChenPR25}.
+
+    \item \textbf{Complexity of Large \cpp~Projects:} Unlike Python or Java, \cpp~requires complex build configurations, manual memory management, and strict adherence to compilation units~\parencite{DBLP:journals/corr/abs-2501-16155}.
+    Research has shown that LLMs struggle with these features, frequently generating code that fails to compile due to missing project-specific dependencies or incorrect usage of pointers and templates~\parencite{DBLP:journals/corr/abs-2510-11059}.
+    Generating correct \cpp~code that links successfully against a massive, proprietary codebase requires context awareness (e.g., header dependencies, compilation metadata)~\parencite{DBLP:journals/corr/abs-2501-16155}.
+
+    \item \textbf{Absence of Holistic Evaluation:} Many evaluations predominantly rely on code coverage as the sole proxy for test quality, ignoring the semantics of the generated tests~\parencite{DBLP:journals/tse/WangHCLWW24}.
+    While recent literature has introduced specific metrics such as \textit{pass@k} to measure the probability of generating at least one functionally correct solution~\parencite{DBLP:journals/corr/abs-2107-03374}, or \textit{build@k} to quantify compilation success rates~\parencite{DBLP:journals/corr/abs-2509-12395}, they are often applied in isolation.
+    Similarly, while advanced techniques like mutation-guided test generation exist~\parencite{DBLP:conf/sigsoft/HarmanRHSMGFR25}, they are rarely integrated into a unified evaluation framework.
+    Thus, existing approaches often lack a holistic, multidimensional assessment of generation quality that simultaneously considers compilation, execution, and fault detection~\parencite{DBLP:conf/emnlp/TongZ24}.
+\end{enumerate}
+
+In this work, we evaluate LLM-generated unit tests in the context of an industrial, proprietary Database Management System (DBMS), SAP HANA, and a smaller open-source project (LevelDB).
+Because SAP HANA is closed-source, it is guaranteed to be absent from the training data of public LLMs, providing a unique environment to assess the true generalization capabilities of the models~\parencite{DBLP:conf/icml/ChenPR25}.
+We compare four distinct models: GPT-5~\parencite{openai2025gpt5systemcard}, Claude 4 (Sonnet)~\parencite{anthropic2025claude4}, Gemini 2.5 Pro~\parencite{DBLP:journals/corr/abs-2507-06261}, and Qwen-3-Coder~\parencite{qwen3technicalreport}.
+To mitigate the specific complexities of \cpp~projects, we design and implement an iterative generation pipeline with a \emph{Compiler-Feedback Repair Loop} to autonomously fix build errors.
+
+We conducted the evaluation across two operational scenarios:
+\begin{itemize}
+    \item \textbf{Scenario 1 (Test Amplification):} Extending an existing, partial test suite to improve coverage and mutation scores.
+    \item \textbf{Scenario 2 (Whole-Suite Generation):} Generating a complete test suite from scratch using source code and its dependencies.
+\end{itemize}
+
+% too detailed mention later
+% This work focuses on unit tests written in \cpp~using the GoogleTest 
+% framework.\footnote{\url{https://github.com/google/googletest}} The evaluation 
+% employs a reduced subset of efficient mutation operators based on literature recommendations 
+% \parencite{DBLP:journals/tosem/OffuttLRUZ96, DBLP:conf/sbes/DelamaroDLDO14} to limit computational 
+% cost while maintaining statistical validity. Specific operator choices are documented in 
+%~\Cref{app:mutations}. The iterative repair loop is bounded (maximum iterations $k=10$) to keep 
+% experiments tractable. While the experiments aim to be representative of industrial usage and \cpp~ 
+% language, results may vary for different languages, test frameworks, or LLM deployment conditions.
+
+The primary contributions of this work are as follows:
+\begin{enumerate}
+    \item \textbf{Zero-Contamination Evaluation:} We provide empirical evidence of LLM performance on a closed-source industrial system, isolating reasoning capabilities from memorization effects.
+    \item \textbf{Robust Generation Pipeline:} We propose a methodology for \cpp~test generation that integrates few-shot sampling and iterative self-repair, addressing the compilation challenges inherent in complex \cpp~projects.
+    \item \textbf{Comparative Analysis:} We present an empirical evaluation of three general-purpose proprietary models and one open-source coding model on two target systems (SAP HANA and LevelDB) across two scenarios (Test Amplification and Whole-Suite Generation).
+    \item \textbf{Multidimensional Metrics:} We propose and utilize an evaluation framework that extends beyond coverage to include Compilation Success Rate (CSR) and Mutation Score (MS).
+    % and efficiency measures such as amount of generated tests and token counts.%, Execution Pass Rate (EPR) 
+\end{enumerate}
+
+
+This thesis is organized as follows: In~\Cref{chap:background}, we provide the necessary background and related work on LLMs, software testing, and the systems under study.
+We detail the experimental framework, including the generation pipeline and test reduction heuristics, in~\Cref{chap:test_generation}.
+In~\Cref{chap:evaluation}, we describe the evaluation methodology, the mutation analysis workflow, and the specific constraints of large-scale systems.
+We then present the quantitative results and analysis of our research questions in~\Cref{chap:results}.
+In~\Cref{chap:discussion}, we discuss the implications of our findings and address the limitations of the study.
+Finally, in~\Cref{chap:conclusion}, we summarize the findings and outline directions for future work.

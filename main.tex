@@ -1,0 +1,81 @@
+\documentclass[
+	USenglish,
+	%twoside,
+	BCOR=8mm,
+	headings=normal,
+	parskip=half,
+	headsepline,
+	automark,
+	listof=totoc,
+	bibliography=totoc,
+	%,captions=tableabove
+	%draft
+]{scrreprt}
+%
+%
+\input{packages}
+%
+\input{definitions}
+%
+\graphicspath{{figures/}}
+%
+\addbibresource{references.bib}
+%
+%=== für schnelleres kopilieren alle ungeänderten Dateien auskommentieren =====
+\includeonly{
+	content/chapAbstract,
+	content/chapBackground,
+	content/chapConclusion,
+	content/chapDeclaration,
+	content/chapIntroduction,
+	content/chapResults,
+    content/chapTestGeneration,
+    content/chapEvaluation,
+    content/appendix,
+    content/chapDiscussion,
+}
+%
+%
+%==============================================================================
+%
+\begin{document}
+%
+\pdfbookmark[0]{Title page}{titel}
+\input{content/cover}
+\cleardoublepage
+\pagenumbering{Roman}
+\include{content/chapAbstract}
+
+\cleardoublepage
+\pdfbookmark[0]{Table of contents}{toc}
+% Make ToC and lists links appear in black (not colored)
+\begingroup\hypersetup{linkcolor=black}
+\tableofcontents
+\listoftables
+\listoffigures
+\endgroup
+%
+\cleardoublepage
+\KOMAoptions{open=right}
+\pagenumbering{arabic}
+\include{content/chapIntroduction}
+\include{content/chapBackground}
+\include{content/chapTestGeneration}
+\include{content/chapEvaluation}
+\include{content/chapResults}
+\include{content/chapDiscussion}
+\include{content/chapConclusion}
+
+
+%
+\printbibliography[]
+%
+\appendix
+\crefalias{chapter}{appendix}
+\KOMAoptions{open=any}
+
+\include{content/appendix}
+\include{content/chapDeclaration}
+%
+%
+\end{document}

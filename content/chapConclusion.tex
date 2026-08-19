@@ -1,0 +1,23 @@
+\chapter{Conclusions}
+\label{chap:conclusion}
+
+In this work, we investigated the capability of modern LLMs to generate unit tests for large \cpp~software systems.
+We evaluated four models across two systems: SAP HANA, a high-performance in-memory database management system, and LevelDB, an open-source key-value store.
+The evaluation covered two generation methodologies: test amplification and whole-suite generation.
+In the test amplification scenario, we evaluated the models' capacity to analyze existing developer-written tests and extend them.
+Conversely, in whole-suite generation, we tasked the models with generating complete test suites from scratch, relying solely on the source code.
+We used multidimensional metrics including compilation success rate, line/branch coverage, and mutation score.
+We integrated an iterative compiler-feedback repair loop and explored the impact of supplying auxiliary header context to the models.
+
+Our results demonstrate a considerable difference between LLM performance on open-source LevelDB and on the proprietary SAP HANA projects.
+Models like GPT-5 and Claude 4 Sonnet struggle to navigate the complex, non-standard APIs and deep inheritance hierarchies of a private industrial codebase.
+This suggests that current results based on open-source repositories likely suffer from data contamination and overestimate the generalization capabilities of LLMs for software engineering.
+
+Introducing an iterative compiler-feedback loop quantitatively improved compilation success rates: non-compiling test files from first iterations were converted into compilable test files after a few repair iterations, in some cases improving compilation success rate by a factor of three.
+However, qualitative analysis shows a problematic tendency: as the repair loop progressed, models sometimes resolved compilation errors by removing or commenting out assertions or by producing trivial test bodies that exercise code but do not assert meaningful behavior.
+
+We found that providing relevant system context, such as header files, was essential for the model to generate tests that correctly interact with the software under test.
+However, in complex and highly interconnected industrial environments, the scope of this necessary background information often exceeds the context window of even the largest current models (e.g., 256k tokens).
+Our truncation strategy preserved basic compilability in many cases but likely discarded semantic cues needed for logical reasoning and correct test semantics, underlining the need for more intelligent context selection and retrieval strategies.
+
+

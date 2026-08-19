@@ -1,0 +1,89 @@
+\begin{tikzpicture}[
+    % Global styles (matching your definitions.tex colors)
+    node distance=1.0cm and 1.5cm,
+    font=\small\sffamily,
+    >=latex,
+    startstop/.style={
+        rectangle, 
+        rounded corners=5pt, 
+        draw=THPurple, 
+        fill=THPurple!10, 
+        text width=3cm, 
+        align=center, 
+        minimum height=1cm,
+        thick
+    },
+    process/.style={
+        rectangle, 
+        draw=black!60, 
+        fill=white, 
+        text width=3.5cm, 
+        align=center, 
+        minimum height=1cm,
+        thick
+    },
+    decision/.style={
+        diamond, 
+        draw=THRed, 
+        fill=THRed!5, 
+        text width=2cm, 
+        align=center, 
+        aspect=2, 
+        inner sep=0pt,
+        thick
+    },
+    line/.style={
+        draw, 
+        thick, 
+        ->
+    },
+    label/.style={
+        font=\footnotesize,
+        fill=white,
+        inner sep=1pt
+    }
+]
+
+    % --- Nodes ---
+
+    % 1. Start
+    \node (start) [startstop] {Start:\\Iterate Test Suites};
+
+    % 2. List Tests
+    \node (discovery) [process, below=of start] {Discover Unit Tests\\(\verb|--gtest_list_tests|)};
+
+    % 3. Individual Execution
+    \node (granular) [process, below=of discovery] {Execute Individually\\(Granular Isolation)};
+
+    % 4. Decision: Any Failures?
+    \node (dec_fail) [decision, below=of granular] {Any\\Failures?};
+
+    % 5. Create Filter (Side Path)
+    \node (filter) [process, right=of dec_fail] {Build Negative Filter\\(\verb|--gtest_filter|)};
+
+    % 6. Clean Execution
+    \node (clean_exec) [process, below=1.5cm of dec_fail] {Clean Execution\\(Generate profile)};
+
+    % 7. Mutation Testing
+    \node (mutation) [process, below=of clean_exec] {Run Mutations\\(Mull Framework)};
+
+    % 8. End
+    \node (finish) [startstop, below=of mutation] {Store Data\\\& Next Suite};
+
+    % --- Connections ---
+
+    \path [line] (start) -- (discovery);
+    \path [line] (discovery) -- (granular);
+    \path [line] (granular) -- (dec_fail);
+
+    % Decision Logic
+    \path [line] (dec_fail) -- node[label] {Yes} (filter);
+    \path [line] (filter) |- (clean_exec);
+    
+    \path [line] (dec_fail) -- node[label] {No} (clean_exec);
+
+    % Final Steps
+    \path [line] (clean_exec) -- (mutation);
+    \path [line] (mutation) -- (finish);
+
+\end{tikzpicture}

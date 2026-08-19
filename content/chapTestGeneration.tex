@@ -1,0 +1,407 @@
+\chapter{Study Design and Test Generation}
+\label{chap:test_generation}
+
+In this chapter, we outline the research questions guiding this study, describe the Large Language Models selected for the experiments, and provide a detailed explanation of the applied methodology.
+
+\section{Research Questions}
+\label{sec:research_questions}
+
+To systematically evaluate the capabilities of LLMs in the context of \cpp~test generation, we structure our investigation around four research questions.
+
+Previous study pointed out that code coverage is not strongly correlated with a test suite's ability to detect actual faults~\parencite{DBLP:conf/icse/InozemtsevaH14}.
+To address this limitation, we complement code coverage metrics with mutation analysis, which evaluates the test suite's ability to detect and reject artificial faults.
+
+\begin{quote}
+\textbf{RQ1:} \emph{To what extent can LLMs generate effective tests in terms of code coverage and mutation score for proprietary, large-scale systems like SAP HANA?}
+\end{quote}
+
+A critical concern in LLM evaluation is \emph{data contamination}, where benchmarks derived from open-source repositories (e.g., GitHub) appear in the model's training data, leading to artificially inflated performance metrics~\parencite{DBLP:conf/acl/RiddellNC24}.
+To assess the generalization of the models' test generation capability, we evaluate them on SAP HANA, a system whose source code the models have never seen during training.
+Motivated by this distinction, we pose the following research question:
+
+\begin{quote}
+\textbf{RQ2:}
+% \emph{Do LLMs generate tests through memorization or generalization? A comparative analysis on open-source versus closed-source systems.}
+\emph{Do LLM-generated tests differ in terms of code coverage and mutation score when evaluated on open-source versus closed-source systems?}
+% \emph{Do LLMs generate tests through memorization or generalization.}
+\end{quote}
+
+LLM-generated code may include calls to non-existent APIs, incorrect type usage, or syntax errors~\parencite{DBLP:journals/pacmse/Yuan0DW00L24}.
+While recent works suggest that \emph{self-repair} mechanisms can resolve some of these issues~\parencite{DBLP:journals/corr/abs-2306-09896}, the efficacy of such iterative feedback loops in a strictly typed \cpp~environment, where compiler errors can be verbose and complex, remains under-explored~\parencite{DBLP:journals/tse/CassanoGNNPPYZAFGGJ23}.
+To quantify the effectiveness of such a self-repair mechanism, we investigate the following question:
+
+\begin{quote}
+\textbf{RQ3:} \emph{To what extent does the iterative compiler-feedback loop improve the compilation success rate of generated tests compared to one-shot generation?}
+\end{quote}
+
+\cpp~development relies heavily on cross-file dependencies and header definitions for type safety.
+Recent research indicates that withholding this repository-level context degrades model performance~\parencite{DBLP:journals/corr/abs-2306-10998}.
+We hypothesize that providing header files within SAP HANA context is necessary for the model to construct valid objects and invoke complex APIs correctly.
+To empirically validate this hypothesis, we address the following research question:
+
+\begin{quote}
+\textbf{RQ4:} \emph{Does the inclusion of auxiliary context, such as header files, improve the code coverage and mutation score of the generated tests for SAP HANA?}
+\end{quote}
+
+
+\section{Studied LLMs}
+\label{sec:studies_llms}
+
+We evaluated four models in this study: one open-weight code-specialized model and three proprietary general-purpose models.
+The open-weight model is the \num{128000} context window version of Qwen3-Coder (\texttt{Qwen3-Coder-480B-A35B-Instruct})\footnote{\url{https://huggingface.co/Qwen/Qwen3-Coder-480B-A35B-Instruct}}~\parencite{qwen3technicalreport}.
+The proprietary models are OpenAI's GPT-5~\parencite{openai2025gpt5systemcard}, Anthropic's Claude 4 (Sonnet)~\parencite{anthropic2025claude4}, and Google's Gemini 2.5 Pro~\parencite{DBLP:journals/corr/abs-2507-06261}.
+Access to the proprietary models was provided via internal SAP APIs.
+
+All models were configured with temperature~$=$~0 to reduce non-deterministic outputs from LLMs~\parencite{DBLP:journals/corr/abs-2303-18223, DBLP:conf/nips/BrownMRSKDNSSAA20}.~\Cref{tab:models} shows the model specifications.
+
+\begin{table}[tbh]
+ \centering
+ \begin{tabular}{l|l|c|c}
+ \hline
+ Model & Release Date & Parameters & Context Window \\
+ \hline
+ Qwen3-Coder & July 2025 & 480B (35B active) & \num{128000} \\
+ GPT-5 & Aug 2025 & -- & \num{400000}\tablefootnote{\url{https://platform.openai.com/docs/models/gpt-5}} \\
+ Claude 4 (Sonnet) & May 2025 & -- & \num{200000}\tablefootnote{\url{https://platform.claude.com/docs/en/about-claude/models/overview}} \\
+ Gemini 2.5 Pro & June 2025 & -- & \num{1000000}\tablefootnote{\url{https://ai.google.dev/gemini-api/docs/models/gemini}} \\
+ \hline
+ \end{tabular}
+ \caption{Large language models used in this study. `--' denotes values that were not publicly disclosed.}
+ \label{tab:models}
+\end{table}
+
+\section{Evaluation Metrics}
+\label{sec:evaluation:metrics}
+
+To provide a multidimensional assessment of the LLM-generated tests, we evaluate performance across three primary categories: syntactic and semantic correctness, test quality, and operational efficiency.
+
+\subsection{Syntactic Correctness}
+
+Let $\mathcal{F} = \{f_1, f_2, \dots, f_n\}$ be the set of all test code files resulting from generation for a given experiment.
+Each file $f \in \mathcal{F}$ contains one or more unit tests.
+We define the subset of successfully compiled files as $\mathcal{F}_{comp} \subseteq \mathcal{F}$, such that a build artifact exists for every $f \in \mathcal{F}_{comp}$.
+
+From the set of successfully compiled files $\mathcal{F}_{comp}$, we extract the set of individual executable unit tests $\mathcal{T}$.
+We define the subset $\mathcal{T}_{pass} \subseteq \mathcal{T}$ as the set of tests that execute without assertion failures or runtime errors.
+
+Based on these sets, we define the correctness metric as follows:
+
+\begin{itemize}
+    \item \textbf{Compilation Success Rate ($CSR$):} The proportion of test code files that are syntactically valid and successfully compiled by the build system.
+    \begin{equation}
+        CSR = \frac{|\mathcal{F}_{comp}|}{|\mathcal{F}|}
+    \end{equation}
+    % \item \textbf{Execution Pass Rate ($EPR$):} The proportion of individual executable unit tests that pass upon execution.
+    % \begin{equation}
+    %     EPR = \frac{|\mathcal{T}_{pass}|}{|\mathcal{T}|}
+    % \end{equation}
+\end{itemize}
+
+\subsection{Test Quality Metrics}
+
+We assess the quality of the valid tests ($\mathcal{T}_{pass}$) using code coverage criteria and mutation analysis.
+
+\begin{itemize}
+    \item \textbf{Code Coverage:} We report coverage according to two metrics.
+    The higher these metrics are, the better:
+    \begin{itemize}
+        \item \textbf{Line Coverage ($Cov_{L}$):} The percentage of source code lines executed by the test suite.
+        \item \textbf{Branch Coverage ($Cov_{B}$):} The percentage of control flow branches executed.
+    \end{itemize}
+
+    \item \textbf{Mutation Score ($MS$):} Let $\mathcal{M}$ be the set of all mutants generated for the target component.
+    Let $\mathcal{M}_{killed} \subseteq \mathcal{M}$ be the subset of mutants detected (killed) by the generated tests $\mathcal{T}_{pass}$.
+    The mutation score is defined as:
+    \begin{equation}
+        MS = \frac{|\mathcal{M}_{killed}|}{|\mathcal{M}|}
+    \end{equation}
+    A higher $MS$ indicates a stronger capability of the generated tests to detect faults.
+\end{itemize}
+
+% \subsection{Efficiency and Cost Metrics}
+
+% Finally, we analyze the computational cost and effort required to produce the tests:
+
+% \begin{itemize}
+%     \item \textbf{Output Token Count:} We track the total number of tokens generated by the model. This serves as a proxy for both latency and inference cost.
+%     \item \textbf{Test Volume:} We report the total number of individual unit tests generated (extracted from the compiled files). This helps contextualize the quality metrics (e.g., achieving high coverage with fewer tests implies higher efficiency).
+% \end{itemize}
+
+
+\section{Methodology}
+\label{sec:methodology}
+
+This section details the experimental setup designed to evaluate the efficacy of LLMs in generating unit tests for an industrial-scale DBMS.
+We categorize the evaluation into two primary operational scenarios that reflect real-world software engineering challenges:
+
+\begin{enumerate}
+    \item \textbf{Test Amplification (Scenario 1):} The process of extending an existing, partial test file to cover untested functionality or edge cases.
+    This involves exploiting the knowledge embedded in human-written tests to generate improved or complementary test cases~\parencite{DBLP:conf/sigsoft/Kessel019}.
+    \item \textbf{Whole-Suite Generation (Scenario 2):} The process of generating an entire test suite from scratch based solely on implementation artifacts.
+    In our experiments, we discard existing tests and treat the system as a clean slate to evaluate the model's ability to synthesize complete test suites.
+\end{enumerate}
+
+\subsection{Generation Pipeline}
+\label{sec:methodology:pipeline}
+
+We employ a unified generation pipeline that integrates LLM inference with an automated build and repair loop.
+The process is illustrated in~\Cref{fig:test_gen_method}.
+
+It is important to note that this process is not a single-shot execution.
+The pipeline defined in~\Cref{fig:test_gen_method} is executed iteratively for every file (test files for Scenario 1, source files for Scenario 2) until the entire project is processed.
+
+\begin{figure}[H]
+    \centering
+    \resizebox{0.9\textwidth}{!}{\input{figures/test_generation_method}}
+    \caption{Generation pipeline.}
+    \label{fig:test_gen_method}
+\end{figure}
+
+
+Detailed steps of the pipeline illustrated in~\Cref{fig:test_gen_method} proceed as follows:
+
+\begin{enumerate}
+    \item \textbf{Context Preparation:} The relevant artifacts (existing test file content for Scenario 1; source code file and headers for Scenario 2) are retrieved and injected into the prompt.
+    \item \textbf{LLM Inference:} After the prompt is constructed, it's sent to the LLM.
+    The model response is parsed to extract the \cpp~code blocks.
+    \item \textbf{Integration into the System:} The generated code is written to a new file and registered with the build system of the target project.
+    \item \textbf{Validation \& Self-Repair:} The system attempts to compile the new target:
+    \begin{itemize}
+        \item If compilation succeeds ($exit\_code = 0$), the artifacts are stored for evaluation.
+        \item If compilation fails, the compiler error log and the generated code are fed back to the LLM for a repair.
+        This loop repeats until success or a maximum of $k=10$ iterations is reached.
+    \end{itemize}
+\end{enumerate}
+
+
+% \begin{algorithm}[H]
+% \caption{LLM-Driven Test Generation and Iterative Repair Workflow}
+% \label{alg:generation_workflow}
+% \SetKwInOut{Input}{Input}
+% \SetKwInOut{Output}{Output}
+% \SetKw{Return}{return}
+% % Define Inputs and Outputs
+% \Input{Target Dataset $\mathcal{F}$, Scenario $S$, Max Iterations $K=10$}
+% \Output{Set of Executable Test Suites $\mathcal{T}$}
+
+% \BlankLine
+% $\mathcal{T} \leftarrow \emptyset$\;
+
+% \tcc{Iterate through each file in the dataset}
+% \ForEach{$f \in \mathcal{F}$}{
+
+%     \tcc{Phase 1: Context Preparation based on Scenario}
+%     \If{$S$ is \text{Amplification}}{
+%         $C_{ctx} \leftarrow$ ExtractExistingTestContent($f$)\;
+%     }
+%     \ElseIf{$S$ is \text{WholeSuite}}{
+%         $C_{ctx} \leftarrow$ ExtractSourceAndHeaders($f$)\;
+%     }
+
+%     \tcc{Phase 2: Initial Inference}
+%     $P_{init} \leftarrow$ ConstructPrompt($C_{ctx}, S$)\;
+%     $Code \leftarrow$ QueryLLM($P_{init}$)\;
+%     $Success \leftarrow$ \False\;
+%     $i \leftarrow 0$\;
+
+%     \tcc{Phase 3: Integration \& Self-Repair Loop}
+%     \While{$i < K$ \textbf{and not} $Success$}{
+%         WriteFile($Code$)\;
+%         RegisterWithBuildSystem($f$)\;
+
+%         $ExitCode, Log \leftarrow$ Compile($f$)\;
+
+%         \If{$ExitCode == 0$}{
+%             \tcc{Compilation Success: Store result}
+%             $\mathcal{T} \leftarrow \mathcal{T} \cup \{Code\}$\;
+%             $Success \leftarrow$ \True\;
+%         }
+%         \Else{
+%             \tcc{Failure: Inject compiler error log for repair}
+%             $P_{fix} \leftarrow$ ConstructRepairPrompt($Code, Log$)\;
+%             $Code \leftarrow$ QueryLLM($P_{fix}$)\;
+%             $i \leftarrow i + 1$\;
+%         }
+%     }
+
+%     \If{\textbf{not} $Success$}{
+%         \tcc{Log failure after max retries}
+%         LogFailure($f$)\;
+%     }
+% }
+
+% \KwRet{$\mathcal{T}$}
+
+% \end{algorithm}
+
+
+We selected the limit of $k=10$ based on preliminary experiments with a larger limit ($k=20$).
+We found that almost all compilable code was generated within the first 10 iterations.
+In fact, most useful results appeared within just 5 iterations, as later attempts often produced empty test bodies or trivial assertions.
+This can be explained by the model prioritizing compilation over code quality.
+We kept $k$ at 10 to maintain consistency with our initial setup.
+
+\subsection{Scenario 1: Test Amplification}
+\label{sec:methodology:augmentation}
+
+In this scenario, we investigate the model's ability to improve an existing, but partial, test suite.
+Since the target systems possess high baseline line coverage ($90.21\%$ for LevelDB), we artificially reduce the number of unit tests within the test suites.
+This is done to create ``coverage gaps'' for the LLM to fill.
+We chose this approach because increasing coverage at such high levels is harder than improving it in lower ranges.
+This is because remaining uncovered code often consists of complex error handling, defensive programming checks, or unreachable states, which are difficult to target without specific guidance~\parencite{DBLP:conf/sigsoft/IvankovicPJF19}.
+
+\subsubsection{Automated Test Reduction Heuristic}
+
+We define a reduction process that operates at the Abstract Syntax Tree (AST) level using Tree-sitter\footnote{\url{https://tree-sitter.github.io/}}.
+This ensures that we remove complete unit test functions rather than arbitrary lines of code.
+
+Let $S$ be a test suite containing a set of unit tests $\{t_1, t_2, \dots, t_n\}$.
+We define a reduction function $k_{remove}(S_i, \rho)$ that calculates the number of tests to be removed based on a target reduction percentage $\rho$.
+
+\begin{equation}
+    k_{remove}(S_i, \rho) = 
+    \begin{cases} 
+        0 & \text{if } |S_i| \leq 1 \\
+        \min\left( |S_i| - 1, \;\max\left( 1, \left\lfloor |S_i| \cdot \frac{\rho}{100} \right\rfloor \right) \right) & \text{if } |S_i| > 1 
+    \end{cases}
+    \label{eq:reduction_heuristic}
+\end{equation}
+
+\noindent where:
+\begin{itemize}
+    \item $S_i$ denotes the $i$-th test suite within a source file.
+    \item $|S_i|$ is the number of atomic unit tests of that suite.
+    \item $\rho$ is the target reduction percentage (e.g., 90).
+    \item $\lfloor \cdot \rfloor$ denotes the floor function.
+\end{itemize}
+
+This reduction heuristic is applied to every test suite across the entire set of test files within the target component.
+
+The above heuristic ensures two critical criteria:
+
+\begin{enumerate}
+    \item \textbf{Non-Emptiness:} For any suite with existing tests, at least one test is preserved to serve as a few-shot reference for the LLM.
+    Thus, $|S_{reduced}| \ge 1$, where $|S_{reduced}|$ represents the test suite after reduction.
+    \item \textbf{Minimum Perturbation:} For any suite with $|S_i| > 1$, at least one test is effectively removed to enforce a generation task.
+\end{enumerate}
+
+\subsubsection{Selection of Reduction Baseline: SAP HANA}
+\label{sec:gen_method:reduction_hana}
+
+We configured two distinct reduction baselines: 90\% and 99\%.
+We specifically selected these aggressive reduction thresholds because lower reduction rates did not result in a substantial drop in coverage.
+For instance, in preliminary trials on SAP HANA, a 40\% reduction still yielded a line coverage of 90.10\%.
+This indicates that multiple tests execute the same code paths.
+As a result, such high residual coverage leaves negligible room for the LLM to demonstrate improvement.
+By reducing the suite by 90\% and 99\%, we ensure a sufficient coverage gap to effectively measure the model's generative capability.
+
+\subsubsection{Selection of Reduction Baseline: LevelDB}
+\label{sec:gen_method:reduction_leveldb}
+
+During the preliminary analysis of LevelDB, we observed that specific test suites, most notably \texttt{DBTest}, function as a comprehensive test suite exercising the code across the entire codebase.
+The \texttt{DBTest} suite alone achieved a line coverage of 79.32\% and killed nearly 99\% of the generated mutants (total of 1773), skewing the baseline metrics.
+Including such test suites would compromise the experimental validity of our unit test generation evaluation.
+As a result, we excluded such test suites to establish a cleaner, unit-focused human baseline.
+After this adjustment, the reference line coverage and mutation score for LevelDB are 73.78\% and 52.8\%, respectively.
+
+For the test amplification methodology applied to LevelDB, we restrict our evaluation exclusively to the 99\% reduction level.
+An initial comparison revealed that the starting line coverage difference between the 90\% reduced suite (57.04\%) and the 99\% reduced suite (56.83\%) was negligible (less than 1\%).
+Given this small difference, we selected the 99\% reduction case as the representative scenario for the LevelDB experiments.
+
+\Cref{tab:reduction_metrics} presents the coverage and mutation metrics for these reduced baselines compared to the original snapshot.
+Note that \enquote{Test Functions} refers to distinct test bodies obtained by parsing the AST of a test file, distinguishing them from runtime instantiations.
+In this scenario, our evaluation consists of 130 test files for SAP HANA and 20 test files from LevelDB.
+\enquote{Original (all)} for LevelDB in~\Cref{tab:reduction_metrics} refers to the snapshot before the exclusion of \texttt{DBTest}-like test suites.
+
+\begin{table}[htb]
+\centering
+\small
+\begin{tabular}{l|l|c|cc|c}
+\hline
+System & Configuration & Test Functions & $Cov_{L}$ (\%) & $Cov_{B}$ (\%) & $MS$ (\%) \\
+\hline
+\multirow{3}{*}{\shortstack{SAP HANA\\Component}}
+ & $90\%$ Reduction & 382 & 71.90 & 39.75 & 34.48 \\
+ & $99\%$ Reduction & 253 & 66.71 & 35.33 & 30.41 \\
+ & Original & 2,323 & -- & -- & -- \\
+\hline
+\multirow{3}{*}{LevelDB}
+ & $99\%$ Reduction & 23 & 54.87 & 37.59 & 37.3 \\
+ & Original & 135 & 73.78 & 57.08 & 52.8 \\
+ & Original (all) & 227 & 90.21 & 78.18 & 100 \\
+\hline
+\end{tabular}
+\caption{Baseline Metrics for SAP HANA and LevelDB. `--' denotes values that were not publicly disclosed.}
+\label{tab:reduction_metrics}
+\end{table}
+
+
+\subsection{Scenario 2: Whole-Suite Generation}
+\label{sec:methodology:replacement}
+
+In the second approach, we discard existing tests entirely and task the LLM with generating a new test suite based solely on the implementation code, focusing exclusively on non-test code files.
+From the SAP HANA component, we use 126 source files (\texttt{.cpp}).
+All 126 files combined have 276 unique header dependencies (\texttt{.hpp}, \texttt{.h}), whereas from LevelDB repository, we use 37 source files (\texttt{.cc}) that use 44 unique header files (\texttt{.h}).
+
+\subsubsection{Context Seeding}
+
+As discussed in~\Cref{sec:background:contamination}, LLMs lack prior exposure to the internal structure of SAP HANA, including its software architecture, dependency graphs, and namespace conventions.
+Consequently, we observed that providing raw source code alone frequently caused models to hallucinate incorrect build configurations or omit crucial project-specific headers, leading to poor generation results.
+
+To mitigate this, we employ a \textit{Context Seeding} strategy.
+This approach leverages the \emph{few-shot learning} capabilities of LLMs~\parencite{DBLP:conf/nips/BrownMRSKDNSSAA20} by providing a valid example within the prompt context.
+In addition to the source code, we inject the first 50 lines of an arbitrary valid test file from the project into the prompt.
+This provides the model with implicit knowledge of:
+
+\begin{itemize}
+    \item Required include paths and library usages.
+    \item The specific test fixtures and namespace conventions used in SAP HANA.
+    \item Project-specific utility classes required for test setup.
+\end{itemize}
+
+We evaluate two configurations within this scenario:
+\begin{enumerate}
+    \item \textbf{Source-only:} The prompt contains the content of the \texttt{.cpp} file.
+    \item \textbf{Source + Headers:} The prompt is injected with the current \texttt{.cpp} and the corresponding \texttt{.hpp} and \texttt{.h} files content to provide full API visibility.
+\end{enumerate}
+
+Both configurations include the test code snippet in the prompt.
+
+\section{Context Window Limit}
+
+Despite LLMs possessing extensive context windows, spanning hundreds of thousands to millions of tokens~\parencite{DBLP:journals/corr/abs-2403-05530}, we frequently encountered scenarios where the context exceeded these architectural limits.
+This challenge was particularly obvious when providing the full set of header dependencies alongside the source \cpp~code.
+In the massive-scale environment of SAP HANA, a single source file can contain several thousand lines of code, often pulling in dozens of heavy header files that collectively surpass the model's input capacity.
+To mitigate these overflows without completely discarding such complex cases, we employed a truncation strategy that systematically removes excess lines from the dependency headers, ensuring the prompt fits within the context window.
+
+
+\section{Experimental Setup}
+
+We used LangChain framework\footnote{\url{https://github.com/langchain-ai/langchain}} as the abstraction layer to request the LLMs and manage prompt templates.
+For compilation and coverage measurement, we used the LLVM/Clang toolchain (version: 19.1.6).\footnote{\url{https://github.com/llvm/llvm-project}} Mutation testing was performed with the Mull framework~\parencite{DBLP:conf/icst/DenisovP18}.
+
+The Qwen3-Coder model was served using the vLLM library\footnote{\url{https://github.com/vllm-project/vllm}}~\parencite{DBLP:conf/sosp/KwonLZ0ZY0ZS23} on an SAP-provided GPU cluster.
+The cluster consists of eight NVIDIA H200 GPU devices\footnote{\url{https://www.nvidia.com/en-us/data-center/h200}}, with each device possessing approximately \num{143771}~MiB of memory.
+
+Development, compilation, execution, and mutation testing were executed on three Linux servers running SUSE Linux Enterprise Server 15, all provided by SAP.~\Cref{tab:dev-servers} lists the hardware parameters for these machines.
+
+\begin{table}[tbh]
+  \centering
+  \begin{tabular}{l|l|c|c}
+  \hline
+  Identifier & CPU model & Cores & RAM \\
+  \hline
+  dev-1 & Intel(R) Xeon(R) Gold 6448H & 256 & 2~TB \\
+  dev-2 & Intel(R) Xeon(R) Gold 6448H & 128 & 1~TB \\
+  dev-3 & Intel(R) Xeon(R) Platinum 8260 @ 2.40GHz & 48 & 188~GB \\
+  \hline
+  \end{tabular}
+  \caption{Development servers used for experiments.}
+  \label{tab:dev-servers}
+\end{table}
+
+\subsection{Experiment Repetition}
+
+To account for the non-deterministic nature of LLMs~\parencite{DBLP:journals/tosem/OuyangZHW25, yuan2025understanding}, we executed each experimental configuration twice.
+While we acknowledge that two repetitions ($N=2$) are insufficient for statistical significance, this repetition serves as a sanity check to detect major deviations in model performance.
+This limitation was necessary due to the high computational cost of the experiments, where a single run requires days of computation to complete.

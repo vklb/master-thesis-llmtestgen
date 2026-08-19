@@ -1,0 +1,54 @@
+## LaTeX build artifacts
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.dvi
+*.fdb_latexmk
+*.fls
+*.lof
+*.log
+*.lot
+*.out
+*.run.xml
+*.synctex
+*.synctex.gz
+*.synctex(busy)
+*.synctex.gz(busy)
+*.toc
+
+## Glossaries / nomenclature / indexing
+*.acn
+*.acr
+*.alg
+*.glg
+*.glo
+*.gls
+*.ist
+*.xdy
+*.idx
+*.ilg
+*.ind
+*.tdo
+*.slg
+*.slo
+*.sls
+
+## Beamer
+*.nav
+*.snm
+*.vrb
+
+## minted / Pygments
+_minted-*/
+*.pyg
+
+## latexmk output directories (if used)
+build/
+output/
+
+## Project-specific generated outputs
+main.pdf
+
+## Editor/system files
+.DS_Store

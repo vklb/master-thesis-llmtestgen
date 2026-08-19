@@ -1,0 +1,109 @@
+\begin{tikzpicture}[
+    node distance=1.2cm and 1.5cm,
+    font=\small\sffamily,
+    >=latex,
+    startstop/.style={
+        rectangle, 
+        rounded corners=5pt, 
+        draw=THPurple, 
+        fill=THPurple!10, 
+        text width=4cm, 
+        align=center, 
+        minimum height=1cm,
+        thick
+    },
+    process/.style={
+        rectangle, 
+        draw=black!60, 
+        fill=white, 
+        text width=4cm, 
+        align=center, 
+        minimum height=1cm,
+        thick
+    },
+    llm/.style={
+        rectangle, 
+        draw=THOrange, 
+        fill=THOrange!10, 
+        text width=4cm, 
+        align=center, 
+        minimum height=1cm,
+        thick,
+        dashed % Visual distinction for AI component
+    },
+    decision/.style={
+        diamond, 
+        draw=THRed, 
+        fill=THRed!5, 
+        text width=2.5cm, 
+        align=center, 
+        aspect=2, % Shape aspect ratio
+        inner sep=0pt,
+        thick
+    },
+    line/.style={
+        draw, 
+        thick, 
+        ->
+    },
+    label/.style={
+        font=\footnotesize,
+        fill=white,
+        inner sep=1pt
+    }
+]
+
+    % --- Nodes ---
+    
+    % 1. Start
+    \node (start) [startstop] {Start:\\Iterate Test Files};
+
+    % 2. Initial Prompt
+    \node (prompt) [process, below=of start] {Formulate Prompt\\(Instruction + Source/Test Context)};
+
+    % 3. LLM Generation (The "Hub" for both initial and repair)
+    \node (llm) [llm, below=of prompt] {\textbf{LLM Inference}\\(Generate/Repair Code)};
+
+    % 4. Integration
+    \node (patch) [process, below=of llm] {Write File \&\\Patch Project};
+
+    % 5. Compilation
+    \node (compile) [process, below=of patch] {Compile \& Link\\Test Target};
+
+    % 6. Success Check
+    \node (dec_success) [decision, below=of compile] {Build\\Success?};
+
+    % 7. Iteration Check (Feedback Loop)
+    \node (dec_iter) [decision, right=of dec_success] {Iter $< 10$?};
+
+    % 8. Repair Prompt Construction
+    \node (repair) [process, at=(dec_iter |- llm)] {Construct Repair Prompt\\(Code + Error)};
+
+    % 9. Success/Fail Endings
+    \node (finish) [startstop, below=1.5cm of dec_success] {Store Artifact\\\& Proceed to Next File};
+    
+    \node (fail) [startstop, right=of dec_iter] {Flag as Failed\\\& Proceed to Next File};
+
+    % --- Connections ---
+
+    % Main Flow
+    \path [line] (start) -- (prompt);
+    \path [line] (prompt) -- (llm);
+    \path [line] (llm) -- (patch);
+    \path [line] (patch) -- (compile);
+    \path [line] (compile) -- (dec_success);
+
+    % Success Path (Yes)
+    \path [line] (dec_success) -- node[label] {Yes} (finish);
+
+    % Failure Path (No) -> Check Iterations
+    \path [line] (dec_success) -- node[label] {No} (dec_iter);
+
+    % Iteration Path (Yes) -> Repair -> Back to LLM
+    \path [line] (dec_iter) -- node[label] {Yes} (repair);
+    \path [line] (repair) -- (llm);
+
+    % Max Iterations Reached (No) -> Fail
+    \path [line] (dec_iter) -- node[label] {No} (fail);
+
+\end{tikzpicture}

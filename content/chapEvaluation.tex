@@ -1,0 +1,152 @@
+\chapter{Evaluation}
+\label{chap:evaluation}
+
+In this chapter, we outline the specific challenges inherent in evaluating SAP HANA and detail the evaluation methodology employed in this study.
+
+\section{Evaluating SAP HANA}
+\label{sec:eval_sap_hana}
+
+The evaluation of test effectiveness at an industrial scale, particularly within a large Database Management System like SAP HANA, introduces significant computational and operational overhead.
+While the execution time of a single unit test is typically measured in fractions of a second~\parencite{DBLP:phd/dnb/Bach22}, the cumulative requirements for coverage instrumentation and mutation analysis scale non-linearly with the size of the codebase~\parencite{DBLP:journals/tse/JiaH11}.
+
+
+\subsection{Computational Overhead}
+\label{sec:eval_sap_hana:overhead}
+
+According to \textcite{DBLP:phd/dnb/Bach22}, a full coverage analysis run for SAP HANA requires approximately \num{1877} hours or \num{78.20} days of test execution, generating over \num{130}~GB of raw coverage data.
+If executed in parallel on multiple servers, a typical coverage run requires up to 2 days.
+A standard compilation cycle can take up to 3 hours on a system with 40 cores (3 GHz CPU clock rate)~\parencite{DBLP:phd/dnb/Bach22}.
+
+The sheer scale of the SAP HANA codebase makes mutation testing on the entire project impractical for the scope of this study.
+Performing mutation analysis on one of the test targets required two full days of computation on a 48-core machine with \num{188}~GB of memory, and eventually failed after exceeding the machine's memory limit.
+Therefore, we adopted an incremental mutation testing approach, iteratively executing mutations on individual test suites and aggregating the results at the end.
+The evaluation methodology is detailed in~\Cref{sec:eval_methodology}.
+
+\subsection{Technical Challenges}
+\label{sec:eval_sap_hana:tech_challenges}
+
+Beyond timing constraints, the integration of third-party mutation tools like Mull into the SAP HANA build environment revealed several technical challenges:
+
+\begin{itemize}
+    \item \textbf{Symbol and Counter Overflows:} The scale and complexity of the codebase requires tracking an exceptionally high number of control flow edges.
+    This density caused the internal instrumentation counters to exceed the 32-bit limits defined by the standard LLVM mapping, requiring a custom compiler configuration to extend the addressable range for coverage data.
+
+    \item \textbf{Memory Addressing Conflicts:} We encountered critical conflicts between the mutation framework's injection mechanism and the application's custom memory management.
+    Specific pointer types were allocated in non-default memory segments (e.g., shared memory regions), which standard mutation operators failed to reference correctly, leading to immediate segmentation faults during test execution.
+\end{itemize}
+
+
+\subsection{Scope Reduction}
+\label{sec:eval_sap_hana:scope}
+
+To mitigate these issues while maintaining the industrial relevance of the study, we implemented several optimizations.
+These included restricting mutations to target source files only, applying instrumentation to specific sub-components, and refining the set of mutation operators.
+Despite these optimizations, a complete mutation analysis of the entire SAP HANA codebase is projected to require several years of continuous computation.
+Therefore, we restricted the scope of this evaluation to a single, representative component.
+
+The selected component provides a sufficiently complex environment for evaluating LLM-generated tests, consisting of 337 test suites and \num{3304} individual test cases across three build targets.
+The numbers are obtained using \verb|--gtest_list_tests|.
+To provide context for this scale, \Cref{tab:hana_vs_leveldb} compares the selected SAP HANA component against LevelDB.
+More information about the projects is documented in~\Cref{app:projects}.
+
+\begin{table}[tbh]
+ \centering
+ \begin{tabular}{l|c|c|c|c}
+ \hline
+ Project & Files & LOC & Test Suites & Tests \\
+ \hline
+ SAP HANA Comp. & \num{606} & \num{70678} & \num{337} & \num{3304} \\
+ LevelDB & \num{133} & \num{21207} & \num{27} & \num{211} \\
+ \hline
+ \end{tabular}
+ \caption{Comparison of the selected SAP HANA component versus LevelDB.}
+ \label{tab:hana_vs_leveldb}
+\end{table}
+
+
+\section{Methodology}
+\label{sec:eval_methodology}
+
+Following the generation phase described in~\Cref{sec:methodology:pipeline}, the resulting test artifacts are subjected to an evaluation pipeline.
+This process aims to quantify correctness, coverage, and fault-detection capability.
+
+\subsection{Evaluation Pipeline}
+\label{sec:methodology:eval_pipe}
+
+LLM-generated tests are prone to compilation errors, runtime crashes, or assertion failures~\parencite{DBLP:journals/corr/abs-2305-04207}.
+To handle this instability without discarding entire test suites, we implemented a robust execution method.
+The process is illustrated in~\Cref{fig:eval_pipeline} and proceeds as follows:
+
+\begin{enumerate}
+    \item \textbf{Test Discovery:} We utilize the \verb|--gtest_list_tests| flag to enumerate all defined test suites and their constituent unit tests within the compiled test executable.
+    \item \textbf{Isolated Execution \& Filtering:} The pipeline iterates through each test suite.
+    Within a suite, every unit test is executed individually in isolation.
+    Tests that crash or fail are recorded and added to a \enquote{negative filter} list (using the GoogleTest \verb|--gtest_filter| argument).
+    \item \textbf{Clean Suite Execution:} The test suite is re-executed as a whole, excluding the identified failing tests.
+    This step generates the execution profile data required for coverage analysis.
+    \item \textbf{Mutation Analysis:} If the clean execution is successful, mutation testing is triggered for that specific test suite.
+    This ensures that mutation scores are calculated only against valid, passing tests, preventing false positives where a mutant is \enquote{killed} simply because the test was already broken.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\resizebox{0.6\textwidth}{!}{\input{figures/eval_method}}
+\caption{Evaluation pipeline.}
+\label{fig:eval_pipeline}
+\end{figure}
+
+\subsection{Coverage Data Generation}
+\label{sec:methodology:coverage}
+
+Code coverage is measured using the LLVM source-based code coverage\footnote{\url{https://clang.llvm.org/docs/SourceBasedCodeCoverage.html}} instrumentation.
+As described in~\Cref{sec:methodology:eval_pipe}, every successful execution of a test suite generates a raw profile (\texttt{.profraw}) file that holds coverage information for a given test suite execution.
+
+To obtain the project-wide coverage metrics, we aggregate these individual profiles.
+We utilize \texttt{llvm-profdata}\footnote{\url{https://llvm.org/docs/CommandGuide/llvm-profdata.html}} to merge all raw profiles into a unified coverage data file.
+Subsequently, \texttt{llvm-cov}\footnote{\url{https://llvm.org/docs/CommandGuide/llvm-cov.html}} is used to map this profile against the component's source code, calculating the line and branch coverages.
+
+\subsection{Mutation Analysis}
+\label{sec:methodology:mutation}
+
+Mutation testing is computationally expensive, especially for large-scale systems like SAP HANA~\parencite{DBLP:journals/tse/PetrovicIFJ22,DBLP:journals/tse/JiaH11}.
+As mentioned in~\Cref{sec:eval_sap_hana:scope}, we only employ a subset of mutation operators.
+
+\subsubsection{Operator Selection}
+
+
+The cost of mutation testing is directly proportional to the number of generated mutants~\parencite{DBLP:journals/tse/JiaH11}.
+However, not all mutants are equally valuable~\parencite{DBLP:journals/ac/PapadakisK00TH19}.
+Prior work by \textcite{DBLP:journals/tosem/OffuttLRUZ96} demonstrated that a selected subset of mutation operators is sufficient to achieve a mutation score effectively equivalent to using a comprehensive set.
+
+More recent industrial studies corroborate this finding at scale.
+\textcite{DBLP:journals/tse/PetrovicIFJ22}, in their analysis of mutation testing at Google, report that a limited set of operators strikes the optimal balance between computational cost and developer utility.
+Similarly, \textcite{DBLP:conf/sbes/DelamaroDLDO14} argue that reducing the operator set is a primary method for making mutation testing viable in continuous integration environments.
+
+\subsubsection{Selected Operators}
+\label{sec:methodology:mutation:operators}
+
+Based on this literature and the constraints of the SAP HANA build environment, we restrict our analysis to the following operator groups provided by the Mull framework:
+
+\begin{itemize}
+    \item \textbf{Arithmetic (cxx\_arithmetic):} Replaces binary arithmetic operators (e.g., $+$ with $-$, $*$ with $/$) to simulate calculation errors.
+
+    \item \textbf{Comparison (cxx\_comparison):} Inverts or negates relational conditions (e.g., $==$ to $\ne$, $\le$ to $>$) to verify that the test suite detects when the logic is fundamentally reversed.
+
+    \item \textbf{Boundary (cxx\_boundary):} Swaps inclusive and exclusive relational operators (e.g., $\le$ to $<$, $>$ to $\ge$).
+    This specifically targets off-by-one errors and ensures that edge cases are strictly defined.
+
+    \item \textbf{Logical (cxx\_logical):} Inverts logical connectors (e.g., AND to OR) to test boolean complexity.
+\end{itemize}
+
+The complete list of mutation operators used in this study is documented in~\Cref{app:mutations}.
+
+\section{Summary: Experimental Workflows}
+
+To summarize, for SAP HANA we applied four generation configurations mentioned in~\Cref{sec:methodology} across four models, resulting in 16 experimental scenarios.
+For LevelDB, we applied three configurations across the same four models, resulting in 12 experimental scenarios.
+In total, 28 experimental scenarios were considered.
+Each complete experimental run, from test generation to final evaluation, requires approximately five days for SAP HANA and one day for LevelDB on a 48-core machine with \num{188}~GB of memory.
+Running all 28 experiments sequentially on a single 48-core machine would take approximately 92 days.
+A second repetition would extend the total execution time to roughly 184 days.
+Therefore, we utilized multiple larger machines (256 cores with 2~TB of memory) to execute the experiments in parallel.
+In the next chapter, we provide the results obtained from all the experiments and answer the research questions.
